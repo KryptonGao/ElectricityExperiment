@@ -5,6 +5,8 @@ import type { MeterState } from '../circuit/components/meters';
 import type { ComponentInstance, Wire, WireColor } from '../circuit/types';
 import { useEditor } from '../store/editorStore';
 import { useSimulation } from './simulation';
+import { HeaterHeatProvider, HeaterHeatReading } from './HeaterHeat';
+import { TEMPLATES } from './templates';
 import { formatProbe, formatReading } from './format';
 import { Icon } from './Icon';
 import { WIRE_COLORS } from './canvas/WireView';
@@ -50,9 +52,10 @@ function NumberField({ comp, schema }: { comp: ComponentInstance; schema: Number
   const commit = () => {
     const v = Number(draft);
     if (!Number.isFinite(v)) return setDraft(String(value));
-    const clamped = Math.min(schema.max, Math.max(schema.min, v));
-    s().setParam(comp.id, schema.key, clamped);
-    setDraft(String(clamped));
+    const bounded = Math.min(schema.max, Math.max(schema.min, v));
+    const committed = schema.precision === undefined ? bounded : Number(bounded.toFixed(schema.precision));
+    s().setParam(comp.id, schema.key, committed);
+    setDraft(String(committed));
   };
 
   return (
@@ -77,6 +80,7 @@ function NumberField({ comp, schema }: { comp: ComponentInstance; schema: Number
       {schema.slider && (
         <input
           type="range"
+          aria-label={`${schema.label}滑块`}
           data-testid={`slider-${schema.key}`}
           min={schema.min}
           max={schema.max}
@@ -174,6 +178,7 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
   const def = getDefinition(comp.type)!;
   const sim = useSimulation();
   const a = sim.components[comp.id];
+  const shorted = a?.faults.some((fault) => fault.code === 'source-short');
   const hasRangePosts = comp.type === 'ammeter' || comp.type === 'voltmeter';
   const editable = def.paramSchema.filter((param) => !(comp.type === 'circuitBreaker' && comp.damaged && param.key === 'closed'));
   const s = useEditor.getState;
@@ -206,10 +211,11 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
                   className={`font-semibold tabular-nums text-slate-800 ${r.key === 'value' ? 'text-[22px] text-blue-800' : 'text-[14px]'}`}
                   data-testid={`reading-${r.key}`}
                 >
-                  {formatReading(r.value, r.unit)}
+                  {r.displayValue ?? formatReading(r.value, r.unit, shorted)}
                 </div>
               </div>
             ))}
+            {comp.type === 'heater' && <HeaterHeatReading id={comp.id} />}
           </div>
         </Section>
       )}
@@ -262,6 +268,7 @@ function WirePanel({ wire }: { wire: Wire }) {
   const doc = useEditor((s) => s.doc);
   const s = useEditor.getState;
   const i = sim.wireCurrents[wire.id] ?? 0;
+  const shorted = sim.faults.some((fault) => fault.code === 'source-short');
   const name = (ref: Wire['from']) => {
     const c = doc.components.find((c) => c.id === ref.componentId);
     const t = c && getDefinition(c.type)?.terminals.find((t) => t.id === ref.terminalId);
@@ -278,7 +285,7 @@ function WirePanel({ wire }: { wire: Wire }) {
       <Section title="实时读数">
         <div className="rounded-lg bg-slate-50 px-2.5 py-2">
           <div className="text-[10.5px] text-slate-500">通过电流</div>
-          <div className="text-[16px] font-semibold tabular-nums text-slate-800">{formatReading(Math.abs(i), 'A')}</div>
+          <div className="text-[16px] font-semibold tabular-nums text-slate-800">{formatReading(Math.abs(i), 'A', shorted)}</div>
           {Math.abs(i) > 1e-4 && (
             <div className="mt-0.5 text-[11px] text-slate-500">方向：{i > 0 ? `${name(wire.from)} → ${name(wire.to)}` : `${name(wire.to)} → ${name(wire.from)}`}</div>
           )}
@@ -422,13 +429,25 @@ function ProbeTable() {
 }
 
 export function PropertiesPanel() {
+  const session = useEditor((state) => state.experimentSession);
   const selection = useEditor((s) => s.selection);
   const doc = useEditor((s) => s.doc);
+  const instructions = TEMPLATES.find((template) => template.id === doc.templateId)?.instructions;
   const comp = selection?.kind === 'component' ? doc.components.find((c) => c.id === selection.id) : undefined;
   const wire = selection?.kind === 'wire' ? doc.wires.find((w) => w.id === selection.id) : undefined;
   return (
     <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white/90 backdrop-blur" data-testid="properties">
-      {comp ? <ComponentPanel key={comp.id} comp={comp} /> : wire ? <WirePanel wire={wire} /> : <OverviewPanel />}
+      <HeaterHeatProvider key={session}>
+        {instructions && (
+          <details open className="shrink-0 border-b border-blue-100 bg-blue-50/60">
+            <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-semibold text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600">实验操作说明</summary>
+            <ol className="mx-4 mb-3 list-decimal space-y-1.5 pl-4 text-[12px] leading-relaxed text-slate-700 marker:font-semibold marker:text-blue-700">
+              {instructions.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+          </details>
+        )}
+        {comp ? <ComponentPanel key={comp.id} comp={comp} /> : wire ? <WirePanel wire={wire} /> : <OverviewPanel />}
+      </HeaterHeatProvider>
     </aside>
   );
 }

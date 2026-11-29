@@ -31,6 +31,126 @@ test('八种元件均可从器材库添加，并在两种视图间保留端子�
   }
 });
 
+test('新器材按类别添加，实验电阻丝可逐项改变材料、长度和横截面积', async ({ page }) => {
+  await loadCircuit(page, new CircuitBuilder());
+  for (const [group, devices] of [
+    ['用电器', ['直流电动机', '电热丝', '电磁铁', '电铃']],
+    ['电阻', ['实验电阻丝']],
+  ] as const) {
+    const section = page.locator('section').filter({ has: page.getByRole('heading', { name: group, exact: true }) });
+    for (const name of devices) {
+      await section.getByRole('button', { name, exact: true }).click();
+      await expect(page.getByTestId('properties').getByRole('heading', { name, exact: true })).toBeVisible();
+    }
+  }
+  const resistance = page.getByTestId('reading-R');
+  await expect(page.getByTestId('param-material')).toHaveValue('nichrome');
+  await expect(page.getByTestId('param-length')).toHaveValue('1');
+  await expect(resistance).toHaveText('2.00 Ω');
+  await page.getByTestId('param-length').fill('2');
+  await page.getByTestId('param-length').press('Enter');
+  await expect(resistance).toHaveText('4.00 Ω');
+  await page.getByTestId('param-area').fill('1');
+  await page.getByTestId('param-area').press('Enter');
+  await expect(resistance).toHaveText('2.00 Ω');
+  await page.getByTestId('param-material').selectOption({ label: '铜' });
+  for (const view of ['schematic', 'realistic']) {
+    await page.getByTestId(`view-${view}`).click();
+    await expect(page.getByTestId('canvas').locator('[data-component]')).toHaveCount(5);
+    await expect(page.getByTestId('canvas').locator('[data-terminal]')).toHaveCount(10);
+    await expect(resistance).toHaveText('0.0344 Ω');
+  }
+});
+
+test('调整电动机负载和电磁铁铁芯、通断电铃，在两种视图保留反馈', async ({ page }) => {
+  const builder = new CircuitBuilder();
+  const supply = builder.add('powerSupply', { voltage: 3 }, -240, 0);
+  for (const [type, row] of [['motor', -160], ['electromagnet', 0], ['bell', 160]] as const) {
+    const device = builder.add(type, {}, 140, row);
+    builder.wire(supply, 'pos', device, 'a', [{ x: -60, y: 40 }, { x: -60, y: row }]);
+    builder.wire(device, 'b', supply, 'neg', [{ x: 320, y: row }, { x: 320, y: 260 }, { x: -340, y: 260 }, { x: -340, y: 40 }]);
+  }
+  await loadCircuit(page, builder);
+  const motor = page.getByTestId('component-M1');
+  const magnet = page.getByTestId('component-EM1');
+  const bell = page.getByTestId('component-BL1');
+  await motor.click();
+  await expect(page.getByTestId('reading-direction')).toHaveText('正转');
+  const rpm = page.getByTestId('reading-rpm');
+  const ratedRpm = parseFloat(await rpm.innerText());
+  await page.getByTestId('param-load').fill('80');
+  await page.getByTestId('param-load').press('Enter');
+  expect(parseFloat(await rpm.innerText())).toBeLessThan(ratedRpm);
+  await magnet.click();
+  await expect(page.getByTestId('reading-polarity')).toHaveText('A：N，B：S');
+  const strength = page.getByTestId('reading-strength');
+  const iron = parseFloat(await strength.innerText());
+  await page.getByTestId('param-turns').fill('199.9');
+  await page.getByTestId('param-turns').press('Enter');
+  await expect(page.getByTestId('param-turns')).toHaveValue('200');
+  expect(parseFloat(await strength.innerText())).toBeCloseTo(iron * 2);
+  await page.getByTestId('param-ironCore-false').click();
+  expect(parseFloat(await strength.innerText())).toBeLessThan(iron);
+  await page.getByTestId('toggle-buzzer-sound').click();
+  await expect(page.getByTestId('toggle-buzzer-sound')).toHaveAttribute('aria-pressed', 'false');
+  for (const view of ['schematic', 'realistic']) {
+    await page.getByTestId(`view-${view}`).click();
+    await expect(motor.locator('[data-running]')).toHaveAttribute('data-running', 'true');
+    await expect(magnet.locator('[data-energized]')).toHaveAttribute('data-energized', 'true');
+    await expect(bell.locator('[data-ringing]')).toHaveAttribute('data-ringing', 'true');
+  }
+  await page.getByTestId('component-U1').click();
+  await page.getByTestId('param-on-false').click();
+  await expect(motor.locator('[data-running]')).toHaveAttribute('data-running', 'false');
+  await expect(magnet.locator('[data-energized]')).toHaveAttribute('data-energized', 'false');
+  await expect(bell.locator('[data-ringing]')).toHaveAttribute('data-ringing', 'false');
+});
+
+test('电热丝按通电时间累计热量，未选中时也计量，断电保留且可清零', async ({ page }) => {
+  await page.clock.install();
+  const builder = new CircuitBuilder();
+  const supply = builder.add('powerSupply', { voltage: 3, on: false }, -180, 0);
+  const heater = builder.add('heater', {}, 140, 0);
+  builder.wire(supply, 'pos', heater, 'a');
+  builder.wire(heater, 'b', supply, 'neg', [{ x: 260, y: 0 }, { x: 260, y: 140 }, { x: -220, y: 140 }]);
+  await loadCircuit(page, builder);
+  const sourceBody = page.getByTestId('component-U1');
+  const heaterBody = page.getByTestId('component-EH1');
+  const heat = page.getByTestId('reading-Q');
+  await heaterBody.click();
+  await expect(heat).toHaveText('0 J');
+  await sourceBody.click();
+  await page.getByTestId('param-on-true').click();
+  await heaterBody.click();
+  await expect(page.getByTestId('reading-P')).toHaveText('0.900 W');
+  await expect(heaterBody.locator('[data-heating]')).toHaveAttribute('data-heating', 'true');
+  await sourceBody.click();
+  await page.clock.fastForward(5000);
+  await page.getByTestId('param-on-false').click();
+  await heaterBody.click();
+  await expect(page.getByTestId('reading-P')).toHaveText('0 W');
+  const total = await heat.innerText();
+  expect(parseFloat(total)).toBeGreaterThan(4.49);
+  await page.clock.fastForward(5000);
+  await page.getByTestId('view-schematic').click();
+  await expect(heat).toHaveText(total);
+  await page.getByRole('button', { name: '将累计热量清零' }).click();
+  await expect(heat).toHaveText('0 J');
+
+  await sourceBody.click();
+  await page.getByTestId('param-on-true').click();
+  await heaterBody.click();
+  await page.clock.fastForward(2000);
+  await expect(heat).not.toHaveText('0 J');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByTestId('import-input').setInputFiles({
+    name: '重新开始.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(builder.doc)),
+  });
+  await expect(page.getByRole('heading', { name: '电路概览' })).toBeVisible();
+  await heaterBody.click();
+  await expect(heat).toHaveText('0 J');
+});
+
 test('换挡切换声光支路，示波器记录电压阶跃，静音不影响电路', async ({ page }) => {
   const builder = new CircuitBuilder();
   const battery = builder.add('battery', {}, -320, 0);

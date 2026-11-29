@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSI } from './format';
+import { formatReading, formatSI } from './format';
 
 describe('formatSI', () => {
   it.each([
@@ -12,4 +12,14 @@ describe('formatSI', () => {
     [0, 'W', '0 W'],
     [-0.3, 'A', '-0.300 A'],
   ])('%d %s → %s', (v, u, out) => expect(formatSI(v, u)).toBe(out));
+});
+
+it('用整数转速和无量纲数显示电动机、电磁铁的读数', () => {
+  expect(formatReading(12500.4, 'r/min')).toBe('12500 r/min');
+  expect(formatReading(0.006789, '')).toBe('0.00679');
+});
+
+it('小电阻的发热功率显示数值，不将过载误作短路', () => {
+  expect(formatReading(2250, 'W')).toBe('2250 W');
+  expect(formatReading(2250, 'W', true)).toBe('极大（短路）');
 });

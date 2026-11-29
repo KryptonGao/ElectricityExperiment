@@ -9,6 +9,7 @@ const CATEGORY_LABEL: Record<ComponentCategory, string> = {
   source: '电源',
   control: '控制与调节',
   load: '用电器',
+  resistance: '电阻',
   meter: '测量仪表',
 };
 

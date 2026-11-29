@@ -174,8 +174,8 @@ export function Toolbar({ onOpenArchive }: { onOpenArchive: () => void }) {
       <ToolButton icon="zap" label="显示电流方向" onClick={s.toggleCurrent} active={s.showCurrent} testId="toggle-current" />
       <ToolButton icon="tag" label="显示读数标签" onClick={s.toggleLabels} active={s.showLabels} />
       <ToolButton icon="gauge" label="显示元件电压 / 电流" onClick={s.toggleProbes} active={s.showProbes} testId="toggle-probes" />
-      {s.doc.components.some((comp) => comp.type === 'buzzer') && (
-        <ToolButton icon={s.buzzerMuted ? 'volumeOff' : 'volume'} label="蜂鸣器声音" onClick={s.toggleBuzzerMuted} active={!s.buzzerMuted} testId="toggle-buzzer-sound" />
+      {s.doc.components.some((comp) => comp.type === 'buzzer' || comp.type === 'bell') && (
+        <ToolButton icon={s.buzzerMuted ? 'volumeOff' : 'volume'} label="蜂鸣器和电铃声音" onClick={s.toggleBuzzerMuted} active={!s.buzzerMuted} testId="toggle-buzzer-sound" />
       )}
 
       <Divider />

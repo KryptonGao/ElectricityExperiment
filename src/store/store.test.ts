@@ -111,6 +111,11 @@ describe('import / export', () => {
     builder.add('oscilloscope', { voltsPerDiv: 0.5, secondsPerDiv: 1 });
     builder.add('fuse', { ratedCurrent: 0.4 });
     builder.add('circuitBreaker', { ratedCurrent: 0.6 });
+    builder.add('motor', { ratedVoltage: 6, ratedCurrent: 0.4, load: 75 });
+    builder.add('heater', { resistance: 20 });
+    builder.add('electromagnet', { turns: 150, coilResistance: 20, ironCore: false });
+    builder.add('bell', { ratedVoltage: 4.5 });
+    builder.add('resistanceWire', { material: 'copper', length: 2, area: 0.3 });
     const components = builder.doc.components;
     for (const [index, comp] of components.entries()) {
       comp.rotation = 90;

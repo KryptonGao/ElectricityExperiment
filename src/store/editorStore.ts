@@ -22,6 +22,7 @@ interface HistoryOpt {
 
 export interface EditorState {
   doc: CircuitDoc;
+  experimentSession: number;
   past: CircuitDoc[];
   future: CircuitDoc[];
   /** Doc captured at the start of a drag; committed to history when the drag ends. */
@@ -93,6 +94,7 @@ export const useEditor = create<EditorState>((set, get) => {
 
   return {
     doc: emptyDoc(),
+    experimentSession: 0,
     past: [],
     future: [],
     txnBase: null,
@@ -212,6 +214,7 @@ export const useEditor = create<EditorState>((set, get) => {
     loadDoc(doc, experiment) {
       set({
         doc,
+        experimentSession: get().experimentSession + 1,
         past: [],
         future: [],
         txnBase: null,

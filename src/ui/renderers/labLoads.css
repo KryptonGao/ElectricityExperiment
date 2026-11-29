@@ -1,0 +1,41 @@
+.lab-load-motor-rotor {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: lab-load-motor-spin;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.lab-load-bell-hammer {
+  transform-box: fill-box;
+  transform-origin: right bottom;
+  animation: lab-load-bell-strike 560ms ease-in-out infinite;
+}
+
+.lab-load-bell-clapper {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: lab-load-bell-swing 280ms ease-in-out infinite alternate;
+}
+
+@keyframes lab-load-motor-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes lab-load-bell-strike {
+  0%, 100% { transform: rotate(4deg); }
+  58% { transform: rotate(-19deg); }
+}
+
+@keyframes lab-load-bell-swing {
+  from { transform: rotate(-21deg); }
+  to { transform: rotate(21deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-load-motor-rotor,
+  .lab-load-bell-hammer,
+  .lab-load-bell-clapper {
+    animation-name: none;
+  }
+}

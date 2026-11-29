@@ -42,9 +42,9 @@ export function newExperiment(): void {
   requestAnimationFrame(() => canvasApi.fit());
 }
 
-export function loadTemplate(t: Template): void {
+export function loadTemplate(template: Template): void {
   if (!confirmDiscard()) return;
-  useEditor.getState().loadDoc(t.build(), { id: null, name: t.name });
+  useEditor.getState().loadDoc({ ...template.build(), templateId: template.id }, { id: null, name: template.name });
   requestAnimationFrame(() => canvasApi.fit());
 }
 

@@ -67,6 +67,7 @@ export interface Reading {
   label: string;
   value: number;
   unit: string;
+  displayValue?: string;
 }
 
 export interface ComponentAnalysis<S = unknown> {
@@ -119,7 +120,7 @@ export interface AnalyzeContext {
   connected(t1: string, t2: string): boolean;
 }
 
-export type ComponentCategory = 'source' | 'control' | 'load' | 'meter';
+export type ComponentCategory = 'source' | 'control' | 'load' | 'resistance' | 'meter';
 
 export interface ComponentDefinition<S = unknown> {
   type: string;

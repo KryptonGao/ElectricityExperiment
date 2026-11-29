@@ -3,14 +3,16 @@ import type { ComponentAnalysis } from '../../circuit/definition';
 import type { MeterState } from '../../circuit/components/meters';
 import { boxResistance, throwPosition } from '../../circuit/components/changeover';
 import type { LEDState, BuzzerState } from '../../circuit/components/indicators';
+import type { BellState, HeaterState, MotorState, ResistanceWireState } from '../../circuit/components/labLoads';
 import { getCircuitBreakerStatus, getFuseStatus, protectionStatusLabel } from '../../circuit/components/protection';
-import { formatMeter } from '../format';
+import { formatMeter, formatSI } from '../format';
 import { batteryRenderer, supplyRenderer } from './sources';
 import { resistorRenderer, rheostatRenderer, switchRenderer } from './passive';
 import { lampRenderer } from './lamp';
 import { meterRenderer } from './meters';
 import { spdtRenderer, dpdtRenderer, resistanceBoxRenderer } from './changeover';
 import { ledRenderer, buzzerRenderer } from './indicators';
+import { motorRenderer, heaterRenderer, electromagnetRenderer, bellRenderer, resistanceWireRenderer } from './labLoads';
 import { fuseRenderer, circuitBreakerRenderer } from './protection';
 import { oscilloscopeRenderer } from './oscilloscope';
 import type { ComponentRenderer } from './types';
@@ -42,6 +44,11 @@ registerRenderer('dpdt', dpdtRenderer);
 registerRenderer('resistanceBox', resistanceBoxRenderer);
 registerRenderer('led', ledRenderer);
 registerRenderer('buzzer', buzzerRenderer);
+registerRenderer('motor', motorRenderer);
+registerRenderer('heater', heaterRenderer);
+registerRenderer('electromagnet', electromagnetRenderer);
+registerRenderer('bell', bellRenderer);
+registerRenderer('resistanceWire', resistanceWireRenderer);
 registerRenderer('oscilloscope', oscilloscopeRenderer);
 registerRenderer('fuse', fuseRenderer);
 registerRenderer('circuitBreaker', circuitBreakerRenderer);
@@ -72,6 +79,25 @@ export function componentCaption(comp: ComponentInstance, analysis: ComponentAna
       return `${label}  ${(analysis?.state as LEDState | undefined)?.lit ? '发光' : '未亮'}`;
     case 'buzzer':
       return `${label}  ${(analysis?.state as BuzzerState | undefined)?.sounding ? '鸣响' : '未鸣响'}`;
+    case 'motor': {
+      const motor = analysis?.state as MotorState | undefined;
+      if (!showReadings || !motor) return label;
+      return `${label}  ${motor.direction === 0 ? '停转' : motor.direction > 0 ? '正转' : '反转'} · ${Math.round(motor.rpm)} r/min`;
+    }
+    case 'heater': {
+      const heater = analysis?.state as HeaterState | undefined;
+      return `${label}  ${p.resistance} Ω${showReadings && heater ? ` · ${formatSI(heater.power, 'W')}` : ''}`;
+    }
+    case 'electromagnet':
+      return `${label}  ${p.turns} 匝 · ${p.ironCore ? '有铁芯' : '无铁芯'}`;
+    case 'bell': {
+      const ringing = (analysis?.state as BellState | undefined)?.ringing;
+      return showReadings ? `${label}  ${ringing ? '鸣响' : '未鸣响'}` : label;
+    }
+    case 'resistanceWire': {
+      const wire = analysis?.state as ResistanceWireState | undefined;
+      return `${label}  ${p.length} m${showReadings && wire ? ` · ${formatSI(wire.resistance, 'Ω')}` : ''}`;
+    }
     case 'fuse':
       return `${label}  ${p.ratedCurrent} A · ${protectionStatusLabel[getFuseStatus(comp)]}`;
     case 'circuitBreaker':

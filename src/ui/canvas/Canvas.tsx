@@ -137,7 +137,7 @@ export function Canvas() {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input,textarea,select')) return;
       if (e.key === 'Escape') setWiring(null);
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && !(e.target as HTMLElement)?.closest('button,summary')) {
         setSpaceDown(true);
         e.preventDefault();
       }

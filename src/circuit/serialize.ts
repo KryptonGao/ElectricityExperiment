@@ -67,7 +67,7 @@ export function parseDoc(raw: unknown): CircuitDoc {
       color: COLORS.includes(w.color as WireColor) ? (w.color as WireColor) : 'blue',
     });
   }
-  return { version: 1, components, wires };
+  return { version: 1, components, wires, ...(typeof raw.templateId === 'string' ? { templateId: raw.templateId } : {}) };
 }
 
 export function toExperimentFile(doc: CircuitDoc, name: string): ExperimentFile {

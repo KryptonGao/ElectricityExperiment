@@ -46,8 +46,9 @@ export function formatProbe(value: number, unit: 'V' | 'A'): string {
 }
 
 /** Readings for the property panel: absurd short-circuit magnitudes are shown qualitatively. */
-export function formatReading(value: number, unit: string): string {
-  if (unit === 'A' && Math.abs(value) >= 100) return '极大（短路）';
-  if (unit === 'W' && Math.abs(value) >= 1000) return '极大（短路）';
+export function formatReading(value: number, unit: string, shorted = false): string {
+  if (unit === 'r/min') return `${Math.round(value)} r/min`;
+  if (!unit) return String(Number(value.toPrecision(3)));
+  if (shorted && ((unit === 'A' && Math.abs(value) >= 100) || (unit === 'W' && Math.abs(value) >= 1000))) return '极大（短路）';
   return formatSI(value, unit);
 }

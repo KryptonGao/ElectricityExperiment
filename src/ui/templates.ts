@@ -5,6 +5,7 @@ export interface Template {
   id: string;
   name: string;
   description: string;
+  instructions?: string[];
   build(): CircuitDoc;
 }
 
@@ -92,6 +93,28 @@ export const TEMPLATES: Template[] = [
       b.wire(L, 'b', V, 'neg', [p(720, 60), p(720, 140), p(800, 140)]);
       b.wire(L, 'a', V, '3', [p(540, 60), p(540, 200), p(840, 200)]);
       return b.doc;
+    },
+  },
+  {
+    id: 'resistance-factors',
+    name: '探究电阻的影响因素',
+    description: '学生电源、开关、电阻丝和电流表串联，探究材料、长度和横截面积对电阻的影响。',
+    instructions: [
+      '合闸选电阻丝记录基准 R/I。',
+      '保持电源电压，每轮先断开并还原基准，再只改材料为铜 / 长度为 2 m / 面积为 0.20 mm² 三者之一（不是累加）。',
+      '重新合闸比较阻值和电流表读数。',
+    ],
+    build() {
+      const builder = new CircuitBuilder();
+      const powerSupply = builder.add('powerSupply', { voltage: 0.5, maxCurrent: 3, on: true }, -180, -120);
+      const switchComponent = builder.add('switch', { closed: false }, 40, -80);
+      const resistanceWire = builder.add('resistanceWire', { material: 'nichrome', length: 1, area: 0.1 }, 280, -80);
+      const ammeter = builder.add('ammeter', {}, 100, 100);
+      builder.wire(powerSupply, 'pos', switchComponent, 'a');
+      builder.wire(switchComponent, 'b', resistanceWire, 'a');
+      builder.wire(resistanceWire, 'b', ammeter, '3', [p(400, -80), p(400, 220), p(140, 220)]);
+      builder.wire(ammeter, 'neg', powerSupply, 'neg', [p(60, 260), p(-300, 260), p(-300, -80)]);
+      return builder.doc;
     },
   },
 ];

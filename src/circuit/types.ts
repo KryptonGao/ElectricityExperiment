@@ -48,6 +48,7 @@ export interface Wire {
 
 export interface CircuitDoc {
   version: 1;
+  templateId?: string;
   components: ComponentInstance[];
   wires: Wire[];
 }
