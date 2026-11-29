@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import { formatSI } from './format';
+
+describe('formatSI', () => {
+  it.each([
+    [0.3, 'A', '0.300 A'],
+    [3, 'V', '3.00 V'],
+    [12.5, 'Ω', '12.5 Ω'],
+    [1500, 'Ω', '1.50 kΩ'],
+    [0.0042, 'A', '4.20 mA'],
+    [3e-6, 'A', '3.00 µA'],
+    [0, 'W', '0 W'],
+    [-0.3, 'A', '-0.300 A'],
+  ])('%d %s → %s', (v, u, out) => expect(formatSI(v, u)).toBe(out));
+});

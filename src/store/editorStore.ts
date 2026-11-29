@@ -1,0 +1,253 @@
+import { create } from 'zustand';
+import { emptyDoc, type CircuitDoc, type ParamValue, type Point, type TerminalRef, type WireColor } from '../circuit/types';
+import * as ops from './docOps';
+
+export type Selection = { kind: 'component'; id: string } | { kind: 'wire'; id: string } | null;
+export type ViewMode = 'realistic' | 'schematic';
+
+export interface Viewport {
+  /** screen = world · zoom + offset */
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 3;
+const HISTORY_LIMIT = 200;
+
+interface HistoryOpt {
+  history?: boolean;
+}
+
+export interface EditorState {
+  doc: CircuitDoc;
+  past: CircuitDoc[];
+  future: CircuitDoc[];
+  /** Doc captured at the start of a drag; committed to history when the drag ends. */
+  txnBase: CircuitDoc | null;
+  selection: Selection;
+  view: ViewMode;
+  snap: boolean;
+  showCurrent: boolean;
+  showLabels: boolean;
+  /** Show voltage / current tags next to components on the canvas. */
+  showProbes: boolean;
+  viewport: Viewport;
+  experiment: { id: string | null; name: string; dirty: boolean };
+
+  // history
+  beginTransaction(): void;
+  commitTransaction(): void;
+  undo(): void;
+  redo(): void;
+
+  // document
+  addComponent(type: string, x: number, y: number): string;
+  moveComponent(id: string, x: number, y: number, opt?: HistoryOpt): void;
+  rotateComponent(id: string, delta?: 90 | -90): void;
+  removeSelection(): void;
+  removeComponent(id: string): void;
+  setParam(id: string, key: string, value: ParamValue, opt?: HistoryOpt): void;
+  setLabel(id: string, label: string): void;
+  repairComponent(id: string): void;
+  latchDamage(ids: string[]): void;
+  addWire(from: TerminalRef, to: TerminalRef, points?: Point[]): string | null;
+  removeWire(id: string): void;
+  setWirePoints(id: string, points: Point[], opt?: HistoryOpt): void;
+  setWireColor(id: string, color: WireColor): void;
+  switchMeterRange(componentId: string, from: string, to: string): void;
+
+  // session
+  loadDoc(doc: CircuitDoc, experiment: { id: string | null; name: string }): void;
+  newExperiment(): void;
+  markSaved(id: string, name: string): void;
+  renameExperiment(name: string): void;
+
+  // view
+  select(sel: Selection): void;
+  setView(v: ViewMode): void;
+  toggleSnap(): void;
+  toggleCurrent(): void;
+  toggleLabels(): void;
+  toggleProbes(): void;
+  setViewport(v: Viewport): void;
+}
+
+export const useEditor = create<EditorState>((set, get) => {
+  /** Apply a doc transformation, optionally recording an undo step. */
+  const apply = (fn: (d: CircuitDoc) => CircuitDoc, opt: HistoryOpt = {}) => {
+    const { doc, past, txnBase } = get();
+    const next = fn(doc);
+    if (next === doc) return;
+    const record = opt.history !== false && txnBase === null;
+    set({
+      doc: next,
+      past: record ? [...past, doc].slice(-HISTORY_LIMIT) : past,
+      future: record ? [] : get().future,
+      experiment: { ...get().experiment, dirty: true },
+    });
+  };
+
+  return {
+    doc: emptyDoc(),
+    past: [],
+    future: [],
+    txnBase: null,
+    selection: null,
+    view: 'realistic',
+    snap: true,
+    showCurrent: true,
+    showLabels: true,
+    showProbes: true,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    experiment: { id: null, name: '未命名实验', dirty: false },
+
+    beginTransaction() {
+      if (get().txnBase === null) set({ txnBase: get().doc });
+    },
+    commitTransaction() {
+      const { txnBase, doc, past } = get();
+      if (txnBase === null) return;
+      if (txnBase !== doc) set({ past: [...past, txnBase].slice(-HISTORY_LIMIT), future: [], txnBase: null });
+      else set({ txnBase: null });
+    },
+    undo() {
+      const { past, doc, future } = get();
+      if (!past.length) return;
+      set({
+        doc: past[past.length - 1],
+        past: past.slice(0, -1),
+        future: [doc, ...future],
+        txnBase: null,
+        experiment: { ...get().experiment, dirty: true },
+      });
+      get().select(validSelection(get()));
+    },
+    redo() {
+      const { past, doc, future } = get();
+      if (!future.length) return;
+      set({
+        doc: future[0],
+        past: [...past, doc],
+        future: future.slice(1),
+        txnBase: null,
+        experiment: { ...get().experiment, dirty: true },
+      });
+      get().select(validSelection(get()));
+    },
+
+    addComponent(type, x, y) {
+      let id = '';
+      apply((d) => {
+        const r = ops.addComponent(d, type, x, y);
+        id = r.id;
+        return r.doc;
+      });
+      set({ selection: { kind: 'component', id } });
+      return id;
+    },
+    moveComponent(id, x, y, opt) {
+      apply((d) => ops.moveComponent(d, id, x, y), opt);
+    },
+    rotateComponent(id, delta = 90) {
+      apply((d) => ops.rotateComponent(d, id, delta));
+    },
+    removeSelection() {
+      const sel = get().selection;
+      if (!sel) return;
+      if (sel.kind === 'component') get().removeComponent(sel.id);
+      else get().removeWire(sel.id);
+    },
+    removeComponent(id) {
+      apply((d) => ops.removeComponents(d, [id]));
+      if (get().selection?.id === id) set({ selection: null });
+    },
+    setParam(id, key, value, opt) {
+      apply((d) => ops.setParam(d, id, key, value), opt);
+    },
+    setLabel(id, label) {
+      apply((d) => ops.setLabel(d, id, label));
+    },
+    repairComponent(id) {
+      apply((d) => ops.setDamaged(d, [id], false));
+    },
+    latchDamage(ids) {
+      // Damage is a consequence of the simulation, recorded without its own undo step,
+      // but it travels with the current history entry.
+      apply((d) => ops.setDamaged(d, ids, true), { history: false });
+    },
+    addWire(from, to, points = []) {
+      let id: string | null = null;
+      apply((d) => {
+        const r = ops.addWire(d, from, to, points);
+        id = r.id;
+        return r.doc;
+      });
+      if (id) set({ selection: { kind: 'wire', id } });
+      return id;
+    },
+    removeWire(id) {
+      apply((d) => ops.removeWires(d, [id]));
+      if (get().selection?.id === id) set({ selection: null });
+    },
+    setWirePoints(id, points, opt) {
+      apply((d) => ops.setWirePoints(d, id, points), opt);
+    },
+    setWireColor(id, color) {
+      apply((d) => ops.setWireColor(d, id, color));
+    },
+    switchMeterRange(componentId, from, to) {
+      apply((d) => ops.moveWireEnds(d, componentId, from, to));
+    },
+
+    loadDoc(doc, experiment) {
+      set({
+        doc,
+        past: [],
+        future: [],
+        txnBase: null,
+        selection: null,
+        experiment: { ...experiment, dirty: false },
+      });
+    },
+    newExperiment() {
+      get().loadDoc(emptyDoc(), { id: null, name: '未命名实验' });
+    },
+    markSaved(id, name) {
+      set({ experiment: { id, name, dirty: false } });
+    },
+    renameExperiment(name) {
+      set({ experiment: { ...get().experiment, name, dirty: true } });
+    },
+
+    select(selection) {
+      set({ selection });
+    },
+    setView(view) {
+      set({ view });
+    },
+    toggleSnap() {
+      set({ snap: !get().snap });
+    },
+    toggleCurrent() {
+      set({ showCurrent: !get().showCurrent });
+    },
+    toggleLabels() {
+      set({ showLabels: !get().showLabels });
+    },
+    toggleProbes() {
+      set({ showProbes: !get().showProbes });
+    },
+    setViewport(viewport) {
+      set({ viewport });
+    },
+  };
+});
+
+function validSelection(s: EditorState): Selection {
+  const sel = s.selection;
+  if (!sel) return null;
+  const exists = sel.kind === 'component' ? s.doc.components.some((c) => c.id === sel.id) : s.doc.wires.some((w) => w.id === sel.id);
+  return exists ? sel : null;
+}

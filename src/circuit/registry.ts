@@ -1,0 +1,27 @@
+import type { ComponentDefinition } from './definition';
+import { battery, powerSupply } from './components/sources';
+import { knifeSwitch, resistor, rheostat } from './components/passive';
+import { lamp } from './components/lamp';
+import { ammeter, voltmeter } from './components/meters';
+
+/**
+ * Component registry. New components register here (or at runtime through
+ * `registerComponent`) and immediately become available to the simulator,
+ * the component library and the property panel.
+ */
+const registry = new Map<string, ComponentDefinition<any>>();
+
+export function registerComponent(def: ComponentDefinition<any>): void {
+  if (registry.has(def.type)) throw new Error(`Component type "${def.type}" already registered`);
+  registry.set(def.type, def);
+}
+
+export function getDefinition(type: string): ComponentDefinition<any> | undefined {
+  return registry.get(type);
+}
+
+export function listDefinitions(): ComponentDefinition<any>[] {
+  return [...registry.values()];
+}
+
+[battery, powerSupply, knifeSwitch, resistor, rheostat, lamp, ammeter, voltmeter].forEach(registerComponent);

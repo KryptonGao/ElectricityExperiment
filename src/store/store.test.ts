@@ -1,0 +1,117 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useEditor } from './editorStore';
+import { deleteExperiment, getExperiment, listExperiments, loadAutosave, saveAutosave, saveExperiment } from './persistence';
+import { parseExperimentFile, toExperimentFile } from '../circuit/serialize';
+import { CircuitBuilder } from '../circuit/factory';
+
+beforeEach(() => useEditor.getState().newExperiment());
+
+describe('editor store', () => {
+  it('undo / redo component edits', () => {
+    const s = useEditor.getState();
+    const id = s.addComponent('resistor', 100, 100);
+    useEditor.getState().setParam(id, 'resistance', 47);
+    expect(useEditor.getState().doc.components[0].params.resistance).toBe(47);
+    useEditor.getState().undo();
+    expect(useEditor.getState().doc.components[0].params.resistance).toBe(10);
+    useEditor.getState().undo();
+    expect(useEditor.getState().doc.components).toHaveLength(0);
+    expect(useEditor.getState().selection).toBeNull();
+    useEditor.getState().redo();
+    useEditor.getState().redo();
+    expect(useEditor.getState().doc.components[0].params.resistance).toBe(47);
+  });
+
+  it('a drag transaction is a single undo step', () => {
+    const id = useEditor.getState().addComponent('lamp', 0, 0);
+    const s = useEditor.getState();
+    s.beginTransaction();
+    for (let i = 1; i <= 10; i++) useEditor.getState().moveComponent(id, i * 20, 0);
+    useEditor.getState().commitTransaction();
+    expect(useEditor.getState().doc.components[0].x).toBe(200);
+    expect(useEditor.getState().past).toHaveLength(2);
+    useEditor.getState().undo();
+    expect(useEditor.getState().doc.components[0].x).toBe(0);
+  });
+
+  it('empty transaction adds no history', () => {
+    useEditor.getState().addComponent('lamp', 0, 0);
+    useEditor.getState().beginTransaction();
+    useEditor.getState().commitTransaction();
+    expect(useEditor.getState().past).toHaveLength(1);
+  });
+
+  it('deleting a component removes its wires', () => {
+    const s = useEditor.getState();
+    const a = s.addComponent('battery', 0, 0);
+    const b = useEditor.getState().addComponent('lamp', 200, 0);
+    useEditor.getState().addWire({ componentId: a, terminalId: 'pos' }, { componentId: b, terminalId: 'a' });
+    expect(useEditor.getState().doc.wires).toHaveLength(1);
+    expect(useEditor.getState().doc.wires[0].color).toBe('red');
+    useEditor.getState().removeComponent(b);
+    expect(useEditor.getState().doc.wires).toHaveLength(0);
+  });
+
+  it('meter range switching rewires the positive terminal', () => {
+    const s = useEditor.getState();
+    const e = s.addComponent('battery', 0, 0);
+    const m = useEditor.getState().addComponent('ammeter', 200, 0);
+    useEditor.getState().addWire({ componentId: e, terminalId: 'pos' }, { componentId: m, terminalId: '0.6' });
+    useEditor.getState().switchMeterRange(m, '0.6', '3');
+    expect(useEditor.getState().doc.wires[0].to.terminalId).toBe('3');
+  });
+});
+
+describe('persistence (IndexedDB)', () => {
+  it('saves, lists, loads and deletes experiments', async () => {
+    const b = new CircuitBuilder();
+    b.add('battery');
+    const rec = await saveExperiment({ name: '串联电路', doc: b.doc });
+    const again = await saveExperiment({ id: rec.id, name: '串联电路 v2', doc: b.doc });
+    expect(again.id).toBe(rec.id);
+    expect(again.createdAt).toBe(rec.createdAt);
+    const list = await listExperiments();
+    expect(list.map((r) => r.name)).toContain('串联电路 v2');
+    expect((await getExperiment(rec.id))?.doc.components).toHaveLength(1);
+    await deleteExperiment(rec.id);
+    expect(await getExperiment(rec.id)).toBeUndefined();
+  });
+
+  it('autosave round-trip', async () => {
+    const b = new CircuitBuilder();
+    b.add('lamp');
+    await saveAutosave(b.doc, null, 'draft');
+    const a = await loadAutosave();
+    expect(a?.name).toBe('draft');
+    expect(a?.doc.components[0].type).toBe('lamp');
+  });
+});
+
+describe('import / export', () => {
+  it('round-trips through the file format', () => {
+    const b = new CircuitBuilder();
+    const e = b.add('battery');
+    const l = b.add('lamp', { ratedVoltage: 3.8 });
+    b.wire(e, 'pos', l, 'a', [{ x: 40, y: -40 }]);
+    const text = JSON.stringify(toExperimentFile(b.doc, '测试'));
+    const { name, doc } = parseExperimentFile(text);
+    expect(name).toBe('测试');
+    expect(doc).toEqual(b.doc);
+  });
+
+  it('rejects garbage and drops dangling wires', () => {
+    expect(() => parseExperimentFile('nope')).toThrow();
+    expect(() => parseExperimentFile(JSON.stringify({ version: 1, components: [{ id: 'x', type: 'warp-drive' }], wires: [] }))).toThrow();
+    const { doc } = parseExperimentFile(
+      JSON.stringify({
+        version: 1,
+        components: [{ id: 'l', type: 'lamp', x: 0, y: 0, rotation: 45, params: { ratedVoltage: 'high' } }],
+        wires: [{ id: 'w', from: { componentId: 'l', terminalId: 'a' }, to: { componentId: 'ghost', terminalId: 'a' }, points: [] }],
+      }),
+    );
+    expect(doc.wires).toHaveLength(0);
+    expect(doc.components[0].rotation).toBe(0);
+    expect(doc.components[0].params.ratedVoltage).toBe(2.5);
+  });
+});
