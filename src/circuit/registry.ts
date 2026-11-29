@@ -5,6 +5,7 @@ import { lamp } from './components/lamp';
 import { ammeter, voltmeter } from './components/meters';
 import { spdt, dpdt, resistanceBox } from './components/changeover';
 import { led, buzzer } from './components/indicators';
+import { fuse, circuitBreaker } from './components/protection';
 import { oscilloscope } from './components/oscilloscope';
 
 /**
@@ -29,7 +30,7 @@ export function listDefinitions(): ComponentDefinition<any>[] {
 
 [
   battery, powerSupply,
-  knifeSwitch, spdt, dpdt, rheostat, resistanceBox,
+  knifeSwitch, spdt, dpdt, rheostat, resistanceBox, fuse, circuitBreaker,
   resistor, lamp, led, buzzer,
   ammeter, voltmeter, oscilloscope,
 ].forEach(registerComponent);

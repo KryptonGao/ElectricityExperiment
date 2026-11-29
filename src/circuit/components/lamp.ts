@@ -45,6 +45,7 @@ export const lamp = defineComponent<LampState>({
   description: '小灯泡及灯座。亮度由实际功率决定，实际功率远超额定功率时灯丝会烧断。',
   size: { w: 80, h: 120 },
   labelPrefix: 'L',
+  latch: { message: '实际功率过大，灯丝已烧断。', restoreLabel: '更换新灯泡' },
   terminals: [
     { id: 'a', label: '', x: -40, y: 40 },
     { id: 'b', label: '', x: 40, y: 40 },

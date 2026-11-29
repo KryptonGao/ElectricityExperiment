@@ -173,7 +173,12 @@ export const useEditor = create<EditorState>((set, get) => {
       apply((d) => ops.setLabel(d, id, label));
     },
     repairComponent(id) {
-      apply((d) => ops.setDamaged(d, [id], false));
+      apply((doc) => {
+        const comp = doc.components.find((item) => item.id === id);
+        if (!comp?.damaged) return doc;
+        const restored = ops.setDamaged(doc, [id], false);
+        return comp.type === 'circuitBreaker' ? ops.setParam(restored, id, 'closed', true) : restored;
+      });
     },
     latchDamage(ids) {
       // Damage is a consequence of the simulation, recorded without its own undo step,

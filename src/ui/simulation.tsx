@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { getDefinition } from '../circuit/registry';
 import { simulate, type SimulationResult } from '../circuit/simulate';
 import { useEditor } from '../store/editorStore';
 import { useToasts } from './toasts';
@@ -10,22 +11,14 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   const result = useMemo(() => simulate(doc), [doc]);
   const latchDamage = useEditor((s) => s.latchDamage);
   const push = useToasts((s) => s.push);
-  const lastDamaged = useRef('');
-
   useEffect(() => {
-    if (!result.newlyDamaged.length) {
-      lastDamaged.current = '';
-      return;
-    }
-    const key = result.newlyDamaged.join(',');
-    if (key === lastDamaged.current) return;
-    lastDamaged.current = key;
-    const names = result.newlyDamaged
-      .map((id) => doc.components.find((c) => c.id === id)?.label ?? '')
-      .filter(Boolean)
-      .join('、');
+    if (!result.newlyDamaged.length || useEditor.getState().doc !== doc) return;
     latchDamage(result.newlyDamaged);
-    push({ severity: 'danger', message: `小灯泡 ${names} 实际功率过大，灯丝烧断了！` });
+    for (const id of result.newlyDamaged) {
+      const comp = doc.components.find((item) => item.id === id)!;
+      const def = getDefinition(comp.type)!;
+      push({ severity: 'danger', message: `${def.name} ${comp.label ?? ''}：${def.latch?.message ?? '已断开。'}` });
+    }
   }, [result, doc, latchDamage, push]);
 
   return <SimulationContext.Provider value={result}>{children}</SimulationContext.Provider>;

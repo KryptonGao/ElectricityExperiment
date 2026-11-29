@@ -135,6 +135,7 @@ export interface ComponentDefinition<S = unknown> {
   paramSchema: ParamSchema[];
   /** Prefix for automatic labels, e.g. "R" → R1, R2… */
   labelPrefix: string;
+  latch?: { message: string; restoreLabel: string; protective?: boolean };
   stamp(comp: ComponentInstance, ctx: StampContext): void;
   analyze(comp: ComponentInstance, ctx: AnalyzeContext): ComponentAnalysis<S>;
 }

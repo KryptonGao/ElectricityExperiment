@@ -108,6 +108,7 @@ export function simulate(doc: CircuitDoc): SimulationResult {
   const results: Record<string, ComponentAnalysis> = {};
   const faults: Fault[] = [];
   const newlyDamaged: string[] = [];
+  const protectiveTrips: string[] = [];
 
   for (const comp of components) {
     const def = getDefinition(comp.type)!;
@@ -132,7 +133,9 @@ export function simulate(doc: CircuitDoc): SimulationResult {
     const analysis = def.analyze(comp, ctx);
     results[comp.id] = analysis;
     faults.push(...analysis.faults);
-    if (analysis.damage && !comp.damaged) newlyDamaged.push(comp.id);
+    if (analysis.damage && !comp.damaged) {
+      (def.latch?.protective ? protectiveTrips : newlyDamaged).push(comp.id);
+    }
   }
 
   if (sol.status === 'singular') {
@@ -157,7 +160,7 @@ export function simulate(doc: CircuitDoc): SimulationResult {
     components: results,
     wireCurrents,
     faults,
-    newlyDamaged,
+    newlyDamaged: protectiveTrips.length ? protectiveTrips : newlyDamaged,
     stats: { nodes: nodeCount, elements: elements.length },
   };
 }

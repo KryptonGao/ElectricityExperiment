@@ -105,6 +105,7 @@ function ParamEditor({ comp, schema }: { comp: ComponentInstance; schema: ParamS
               key={String(v)}
               type="button"
               data-testid={`param-${schema.key}-${v}`}
+              aria-pressed={comp.params[schema.key] === v}
               onClick={() => setParam(comp.id, schema.key, v)}
               className={`rounded-md px-2 py-1 text-[12px] font-medium transition ${
                 comp.params[schema.key] === v ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
@@ -174,6 +175,7 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
   const sim = useSimulation();
   const a = sim.components[comp.id];
   const hasRangePosts = comp.type === 'ammeter' || comp.type === 'voltmeter';
+  const editable = def.paramSchema.filter((param) => !(comp.type === 'circuitBreaker' && comp.damaged && param.key === 'closed'));
   const s = useEditor.getState;
   const [label, setLabel] = useState(comp.label ?? '');
   useEffect(() => setLabel(comp.label ?? ''), [comp.label]);
@@ -222,11 +224,11 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
         </Section>
       )}
 
-      {(hasRangePosts || def.paramSchema.length > 0) && (
+      {(hasRangePosts || editable.length > 0) && (
         <Section title="参数">
           <div className="space-y-3">
             {hasRangePosts && <MeterRange comp={comp} state={a?.state as MeterState | undefined} />}
-            {def.paramSchema.map((p) => (
+            {editable.map((p) => (
               <ParamEditor key={p.key} comp={comp} schema={p} />
             ))}
           </div>
@@ -235,9 +237,9 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
 
       <Section title="操作">
         <div className="flex flex-wrap gap-2">
-          {comp.damaged && (
+          {comp.damaged && def.latch && (
             <button type="button" onClick={() => s().repairComponent(comp.id)} className="btn-primary" data-testid="repair">
-              <Icon name="wrench" size={14} /> 更换新灯泡
+              <Icon name="wrench" size={14} /> {def.latch.restoreLabel}
             </button>
           )}
           <button type="button" onClick={() => s().rotateComponent(comp.id, -90)} className="btn-secondary">

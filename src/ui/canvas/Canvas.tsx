@@ -342,8 +342,9 @@ export function Canvas() {
               const index = schema.options.findIndex((option) => option.value === comp.params[key]);
               api().setParam(d.id, key, schema.options[(index + 1) % schema.options.length].value);
             }
-          } else if (d.action === 'toggle') api().setParam(d.id, 'closed', !comp.params.closed);
+          } else if (d.action === 'toggle') api().setParam(d.id, 'closed', !(comp.params.closed ?? getDefinition(comp.type)?.defaultParams.closed));
           else if (d.action === 'toggle-power') api().setParam(d.id, 'on', comp.params.on === false);
+          else if (d.action === 'reset-breaker' && comp.damaged) api().repairComponent(d.id);
         }
         break;
       }
