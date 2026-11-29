@@ -8,6 +8,10 @@ import { led, buzzer } from './components/indicators';
 import { motor, heater, electromagnet, bell, resistanceWire } from './components/labLoads';
 import { fuse, circuitBreaker } from './components/protection';
 import { oscilloscope } from './components/oscilloscope';
+import { relay } from './components/relay';
+import { energyMeter, wattmeter } from './components/powerMeters';
+import { multimeter } from './components/multimeter';
+import { ohmmeter } from './components/ohmmeter';
 
 /**
  * Component registry. New components register here (or at runtime through
@@ -31,7 +35,7 @@ export function listDefinitions(): ComponentDefinition<any>[] {
 
 [
   battery, powerSupply,
-  knifeSwitch, spdt, dpdt, rheostat, resistanceBox, fuse, circuitBreaker,
+  knifeSwitch, spdt, dpdt, relay, rheostat, resistanceBox, fuse, circuitBreaker,
   resistor, lamp, led, buzzer, motor, heater, electromagnet, bell,
-  resistanceWire, ammeter, voltmeter, oscilloscope,
+  resistanceWire, ammeter, voltmeter, ohmmeter, energyMeter, wattmeter, multimeter, oscilloscope,
 ].forEach(registerComponent);

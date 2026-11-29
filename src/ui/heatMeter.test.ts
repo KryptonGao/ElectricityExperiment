@@ -12,6 +12,13 @@ describe('电热丝量热计', () => {
     expect(heatAt(restarted.get('heater'), 10100)).toBeCloseTo(6.6);
   });
 
+  it('电能表从存档表底续计，功率反向时不增加也不回退', () => {
+    const oneKWh = 3_600_000;
+    const restored = updateHeatMeters(new Map(), new Map([['meter', 2000]]), 100, new Map([['meter', oneKWh]]));
+    const reverse = updateHeatMeters(restored, new Map([['meter', -1000]]), 1_800_100);
+    expect(heatAt(reverse.get('meter'), 3_600_100) / oneKWh).toBe(2);
+  });
+
   it('多根电热丝独立计量，切换视图或移动器材不重复计热，删除后清空', () => {
     const powers = new Map([['left', 1], ['right', 2]]);
     const start = updateHeatMeters(new Map(), powers, 0);

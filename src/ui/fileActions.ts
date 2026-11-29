@@ -2,6 +2,7 @@ import { parseExperimentFile, toExperimentFile } from '../circuit/serialize';
 import { useEditor } from '../store/editorStore';
 import { getExperiment, saveAutosave, saveExperiment } from '../store/persistence';
 import { canvasApi } from './canvas/Canvas';
+import { snapshotEnergyReadings } from './EnergyMeters';
 import type { Template } from './templates';
 import { useToasts } from './toasts';
 
@@ -15,7 +16,7 @@ export async function saveCurrent(asNew = false): Promise<void> {
   const s = useEditor.getState();
   const name = asNew ? `${s.experiment.name} 副本` : s.experiment.name;
   try {
-    const rec = await saveExperiment({ id: asNew ? null : s.experiment.id, name, doc: s.doc });
+    const rec = await saveExperiment({ id: asNew ? null : s.experiment.id, name, doc: snapshotEnergyReadings(s) });
     useEditor.getState().markSaved(rec.id, rec.name);
     await saveAutosave(rec.doc, rec.id, rec.name);
     toast('success', `已保存到浏览器存档：${rec.name}`);
@@ -50,7 +51,7 @@ export function loadTemplate(template: Template): void {
 
 export function exportCurrent(): void {
   const s = useEditor.getState();
-  const blob = new Blob([JSON.stringify(toExperimentFile(s.doc, s.experiment.name), null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(toExperimentFile(snapshotEnergyReadings(s), s.experiment.name), null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -14,6 +14,7 @@ import { TEMPLATES } from './templates';
 import { useToasts } from './toasts';
 import { Icon } from './Icon';
 import { BuzzerAudio } from './BuzzerAudio';
+import { EnergyMeterClock, snapshotEnergyReadings } from './EnergyMeters';
 
 function useShortcuts(openArchive: () => void) {
   useEffect(() => {
@@ -87,18 +88,15 @@ function useAutosave() {
   useEffect(() => {
     if (!ready) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsub = useEditor.subscribe((s, prev) => {
-      if (s.doc === prev.doc && s.experiment === prev.experiment) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const st = useEditor.getState();
-        saveAutosave(st.doc, st.experiment.id, st.experiment.name).catch(() => {});
-      }, 300);
-    });
     const flush = () => {
-      const st = useEditor.getState();
-      saveAutosave(st.doc, st.experiment.id, st.experiment.name).catch(() => {});
+      const state = useEditor.getState();
+      saveAutosave(snapshotEnergyReadings(state), state.experiment.id, state.experiment.name).catch(() => {});
     };
+    const unsub = useEditor.subscribe((state, previous) => {
+      if (state.doc === previous.doc && state.experiment === previous.experiment) return;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 300);
+    });
     window.addEventListener('pagehide', flush);
     return () => {
       unsub();
@@ -191,6 +189,7 @@ export function App() {
 
   return (
     <SimulationProvider>
+      <EnergyMeterClock />
       <BuzzerAudio muted={buzzerMuted} />
       <SvgDefs />
       <div className="flex h-screen flex-col bg-slate-100 text-slate-800">

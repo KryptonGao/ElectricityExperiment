@@ -6,10 +6,12 @@
  */
 
 import { solveDC, type SolveStatus } from '../engine/mna';
-import type { NetElement, NonlinearModel } from '../engine/netlist';
-import { R_IDEAL, type AnalyzeContext, type ComponentAnalysis, type Fault, type StampContext } from './definition';
+import { elementNodes, isEnergizedSource, type NetElement, type NonlinearModel } from '../engine/netlist';
+import { R_IDEAL, type AnalyzeContext, type ComponentAnalysis, type ComponentDefinition, type Fault, type StampContext } from './definition';
+import { DisjointSet } from './disjointSet';
+import { createResistanceProbe } from './measureResistance';
 import { getDefinition } from './registry';
-import { terminalKey, type CircuitDoc } from './types';
+import { terminalKey, type CircuitDoc, type ComponentInstance, type Wire } from './types';
 
 export interface SimulationResult {
   status: SolveStatus;
@@ -23,27 +25,35 @@ export interface SimulationResult {
   stats: { nodes: number; elements: number };
 }
 
-class DisjointSet {
-  private parent = new Map<string, string>();
-  find(x: string): string {
-    let root = x;
-    for (let p = this.parent.get(root); p !== undefined; p = this.parent.get(root)) root = p;
-    // Path compression.
-    while (x !== root) {
-      const next = this.parent.get(x)!;
-      this.parent.set(x, root);
-      x = next;
-    }
-    return root;
+interface RegisteredComponent {
+  comp: ComponentInstance;
+  def: ComponentDefinition;
+}
+
+interface TestSupply {
+  pos: number;
+  neg: number;
+  connect(): void;
+}
+
+function connectTestSupplies(elements: NetElement[], supplies: TestSupply[]) {
+  if (!supplies.length) return;
+  const networks = new DisjointSet();
+  for (const element of elements) networks.union(...elementNodes(element));
+  const live = new Set(elements.filter(isEnergizedSource).map((element) => networks.find(elementNodes(element)[0])));
+  const candidates = supplies.map((supply) => ({
+    supply, groups: [...new Set([networks.find(supply.pos), networks.find(supply.neg)])],
+  })).filter(({ groups }) => groups.every((group) => !live.has(group)));
+  const owners = new Map<number, number>();
+  for (const { groups } of candidates) {
+    for (const group of groups) owners.set(group, (owners.get(group) ?? 0) + 1);
   }
-  union(a: string, b: string): void {
-    const ra = this.find(a);
-    const rb = this.find(b);
-    if (ra !== rb) this.parent.set(ra, rb);
+  for (const { supply, groups } of candidates) {
+    if (groups.every((group) => owners.get(group) === 1)) supply.connect();
   }
 }
 
-export function simulate(doc: CircuitDoc): SimulationResult {
+function stampCircuit(components: RegisteredComponent[], wires: Wire[], activated: ReadonlySet<string>) {
   const nodeOf = new Map<string, number>(); // terminal key / internal key → node
   let nodeCount = 0;
   const alloc = (key: string) => {
@@ -56,31 +66,46 @@ export function simulate(doc: CircuitDoc): SimulationResult {
   };
 
   const elements: NetElement[] = [];
+  const testSupplies: TestSupply[] = [];
   const ideal = new DisjointSet();
-  const nodeKey = (n: number) => `n${n}`;
-  const components = doc.components.filter((c) => getDefinition(c.type));
+  const idealConductors = new Set<string>();
+  const terminalNode = (comp: ComponentInstance, terminalId: string) => {
+    const node = nodeOf.get(terminalKey({ componentId: comp.id, terminalId }));
+    if (node === undefined) throw new Error(`${comp.type} has no terminal "${terminalId}"`);
+    return node;
+  };
 
   // Terminal nodes first so wires can reference them.
-  for (const comp of components) {
-    for (const t of getDefinition(comp.type)!.terminals) alloc(terminalKey({ componentId: comp.id, terminalId: t.id }));
+  for (const { comp, def } of components) {
+    for (const t of def.terminals) alloc(terminalKey({ componentId: comp.id, terminalId: t.id }));
   }
 
-  for (const comp of components) {
-    const def = getDefinition(comp.type)!;
+  for (const { comp, def } of components) {
     const prefix = `${comp.id}/`;
     const ctx: StampContext = {
-      node: (terminalId) => {
-        const n = nodeOf.get(terminalKey({ componentId: comp.id, terminalId }));
-        if (n === undefined) throw new Error(`${comp.type} has no terminal "${terminalId}"`);
-        return n;
-      },
+      activated: activated.has(comp.id),
+      node: (terminalId) => terminalNode(comp, terminalId),
       internalNode: (name) => alloc(`${comp.id}#${name}`),
       resistor: (localId, a, b, resistance, opts) => {
-        elements.push({ kind: 'resistor', id: prefix + localId, a, b, resistance });
-        if (opts?.ideal) ideal.union(nodeKey(a), nodeKey(b));
+        const id = prefix + localId;
+        elements.push({ kind: 'resistor', id, a, b, resistance });
+        if (opts?.ideal) {
+          ideal.union(a, b);
+          if (resistance === R_IDEAL) idealConductors.add(id);
+        }
       },
       vsource: (localId, pos, neg, voltage) => {
         elements.push({ kind: 'vsource', id: prefix + localId, pos, neg, voltage });
+      },
+      testSupply: (localId, pos, neg, voltage, seriesResistance) => {
+        testSupplies.push({
+          pos, neg,
+          connect() {
+            const inner = ctx.internalNode(`${localId}-positive`);
+            ctx.vsource(localId, inner, neg, voltage);
+            ctx.resistor(`${localId}-limiter`, inner, pos, seriesResistance);
+          },
+        });
       },
       nonlinear: (localId, a, b, model: NonlinearModel) => {
         elements.push({ kind: 'nonlinear', id: prefix + localId, a, b, model });
@@ -90,7 +115,7 @@ export function simulate(doc: CircuitDoc): SimulationResult {
   }
 
   const wireCount = new Map<string, number>();
-  const validWires = doc.wires.filter((w) => {
+  const validWires = wires.filter((w) => {
     const a = nodeOf.get(terminalKey(w.from));
     const b = nodeOf.get(terminalKey(w.to));
     return a !== undefined && b !== undefined && a !== b;
@@ -98,36 +123,71 @@ export function simulate(doc: CircuitDoc): SimulationResult {
   for (const w of validWires) {
     const a = nodeOf.get(terminalKey(w.from))!;
     const b = nodeOf.get(terminalKey(w.to))!;
-    elements.push({ kind: 'resistor', id: `wire/${w.id}`, a, b, resistance: R_IDEAL });
-    ideal.union(nodeKey(a), nodeKey(b));
+    const id = `wire/${w.id}`;
+    elements.push({ kind: 'resistor', id, a, b, resistance: R_IDEAL });
+    ideal.union(a, b);
+    idealConductors.add(id);
     for (const k of [terminalKey(w.from), terminalKey(w.to)]) wireCount.set(k, (wireCount.get(k) ?? 0) + 1);
   }
+  connectTestSupplies(elements, testSupplies);
+  return { nodeCount, elements, terminalNode, ideal, idealConductors, validWires, wireCount };
+}
 
-  const sol = solveDC({ nodeCount, elements });
+export function simulate(doc: CircuitDoc): SimulationResult {
+  const components = doc.components.flatMap((comp) => {
+    const def = getDefinition(comp.type);
+    return def ? [{ comp, def }] : [];
+  });
+  const controls = components.filter(({ def }) => def.activateWhen !== undefined);
+  let circuit = stampCircuit(components, doc.wires, new Set());
+  let sol = solveDC(circuit);
+  const voltage = (comp: ComponentInstance, first: string, second: string) => {
+    const firstNode = circuit.terminalNode(comp, first);
+    const secondNode = circuit.terminalNode(comp, second);
+    return sol.nodeGroup[firstNode] === sol.nodeGroup[secondNode] ? sol.nodeVoltages[firstNode] - sol.nodeVoltages[secondNode] : 0;
+  };
+  let configuration = '0'.repeat(controls.length);
+  const visited = new Set([configuration]);
+  const maxPasses = Math.max(32, 2 * controls.length + 1);
+  let unsettled = false;
+  for (let pass = 1; controls.length > 0 && sol.status !== 'singular'; pass++) {
+    const activated = new Set<string>();
+    for (const { comp, def } of controls) {
+      if (def.activateWhen!(comp, { voltage: (first, second) => voltage(comp, first, second) })) activated.add(comp.id);
+    }
+    const next = controls.map(({ comp }) => activated.has(comp.id) ? '1' : '0').join('');
+    if (next === configuration) break;
+    if (visited.has(next) || pass === maxPasses) {
+      unsettled = true;
+      break;
+    }
+    visited.add(next);
+    configuration = next;
+    circuit = stampCircuit(components, doc.wires, activated);
+    sol = solveDC(circuit);
+  }
 
+  const { nodeCount, elements, terminalNode, ideal, idealConductors, validWires, wireCount } = circuit;
+  let resistanceProbe: ReturnType<typeof createResistanceProbe> | undefined;
   const results: Record<string, ComponentAnalysis> = {};
   const faults: Fault[] = [];
   const newlyDamaged: string[] = [];
   const protectiveTrips: string[] = [];
 
-  for (const comp of components) {
-    const def = getDefinition(comp.type)!;
+  for (const { comp, def } of components) {
     const prefix = `${comp.id}/`;
-    const tn = (t: string) => {
-      const n = nodeOf.get(terminalKey({ componentId: comp.id, terminalId: t }));
-      if (n === undefined) throw new Error(`${comp.type} has no terminal "${t}"`);
-      return n;
-    };
+    const tn = (t: string) => terminalNode(comp, t);
     const ctx: AnalyzeContext = {
+      solveStatus: sol.status,
+      measureResistance: (t1, t2) => {
+        resistanceProbe ??= createResistanceProbe(elements, sol.nodeGroup, idealConductors);
+        return resistanceProbe(tn(t1), tn(t2));
+      },
       current: (localId) => sol.currents.get(prefix + localId) ?? 0,
       hasElement: (localId) => sol.currents.has(prefix + localId),
-      voltage: (t1, t2) => {
-        const a = tn(t1);
-        const b = tn(t2);
-        return sol.nodeGroup[a] === sol.nodeGroup[b] ? sol.nodeVoltages[a] - sol.nodeVoltages[b] : 0;
-      },
+      voltage: (t1, t2) => voltage(comp, t1, t2),
       wireCount: (t) => wireCount.get(terminalKey({ componentId: comp.id, terminalId: t })) ?? 0,
-      shorted: (t1, t2) => ideal.find(nodeKey(tn(t1))) === ideal.find(nodeKey(tn(t2))),
+      shorted: (t1, t2) => ideal.find(tn(t1)) === ideal.find(tn(t2)),
       connected: (t1, t2) => sol.nodeGroup[tn(t1)] === sol.nodeGroup[tn(t2)],
     };
     const analysis = def.analyze(comp, ctx);
@@ -144,6 +204,10 @@ export function simulate(doc: CircuitDoc): SimulationResult {
     faults.unshift({ code: 'solver-diverged', severity: 'warning', message: '非线性求解未完全收敛，读数可能不精确。' });
   }
 
+  if (unsettled) {
+    faults.push({ code: 'relay-feedback', severity: 'warning', message: '继电器反馈导致触点无法稳定，显示最后一次求解的触点位置。' });
+  }
+
   const wireCurrents: Record<string, number> = {};
   for (const w of validWires) {
     const i = sol.currents.get(`wire/${w.id}`) ?? 0;
@@ -155,7 +219,7 @@ export function simulate(doc: CircuitDoc): SimulationResult {
   faults.sort((a, b) => rank[a.severity] - rank[b.severity]);
 
   return {
-    status: sol.status,
+    status: unsettled ? 'not-converged' : sol.status,
     iterations: sol.iterations,
     components: results,
     wireCurrents,

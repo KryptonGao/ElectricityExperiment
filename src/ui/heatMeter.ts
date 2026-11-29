@@ -10,7 +10,7 @@ export function heatAt(interval: HeatInterval | undefined, nowMs: number): numbe
   return interval ? interval.joules + interval.watts * Math.max(0, nowMs - interval.sinceMs) / 1000 : 0;
 }
 
-export function updateHeatMeters(previous: HeatMeters, powers: ReadonlyMap<string, number>, nowMs: number): HeatMeters {
+export function updateHeatMeters(previous: HeatMeters, powers: ReadonlyMap<string, number>, nowMs: number, initialJoules?: ReadonlyMap<string, number>): HeatMeters {
   const next = new Map<string, HeatInterval>();
   let changed = powers.size !== previous.size;
   for (const [id, power] of powers) {
@@ -19,7 +19,8 @@ export function updateHeatMeters(previous: HeatMeters, powers: ReadonlyMap<strin
     if (interval && interval.watts === watts) {
       next.set(id, interval);
     } else {
-      next.set(id, { joules: heatAt(interval, nowMs), watts, sinceMs: nowMs });
+      const joules = interval ? heatAt(interval, nowMs) : initialJoules?.get(id) ?? 0;
+      next.set(id, { joules, watts, sinceMs: nowMs });
       changed = true;
     }
   }

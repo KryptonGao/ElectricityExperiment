@@ -10,6 +10,7 @@
  * Adding a new component = writing one definition + one renderer and registering both.
  */
 
+import type { SolveStatus } from '../engine/mna';
 import type { NonlinearModel } from '../engine/netlist';
 import type { ComponentInstance, ParamRecord, ParamValue } from './types';
 
@@ -97,16 +98,24 @@ export interface StampOptions {
 }
 
 export interface StampContext {
+  activated: boolean;
   /** Netlist node of one of this component's terminals. */
   node(terminalId: string): number;
   /** Allocates (or returns) a private internal node of this component. */
   internalNode(name: string): number;
   resistor(localId: string, a: number, b: number, resistance: number, opts?: StampOptions): void;
   vsource(localId: string, pos: number, neg: number, voltage: number): void;
+  testSupply(localId: string, pos: number, neg: number, voltage: number, seriesResistance: number): void;
   nonlinear(localId: string, a: number, b: number, model: NonlinearModel): void;
 }
 
+export type ResistanceMeasurement =
+  | { kind: 'value'; resistance: number }
+  | { kind: 'open' | 'live' | 'unavailable' };
+
 export interface AnalyzeContext {
+  solveStatus: SolveStatus;
+  measureResistance(t1: string, t2: string): ResistanceMeasurement;
   /** Solved current through a local element, a → b. 0 if the element was not stamped. */
   current(localId: string): number;
   hasElement(localId: string): boolean;
@@ -137,6 +146,7 @@ export interface ComponentDefinition<S = unknown> {
   /** Prefix for automatic labels, e.g. "R" → R1, R2… */
   labelPrefix: string;
   latch?: { message: string; restoreLabel: string; protective?: boolean };
+  activateWhen?(comp: ComponentInstance, ctx: Pick<AnalyzeContext, 'voltage'>): boolean;
   stamp(comp: ComponentInstance, ctx: StampContext): void;
   analyze(comp: ComponentInstance, ctx: AnalyzeContext): ComponentAnalysis<S>;
 }

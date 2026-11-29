@@ -62,6 +62,10 @@ export interface Netlist {
   elements: NetElement[];
 }
 
+export function isEnergizedSource(element: NetElement): boolean {
+  return (element.kind === 'vsource' && element.voltage !== 0) || (element.kind === 'isource' && element.current !== 0);
+}
+
 export function elementNodes(el: NetElement): [number, number] {
   return el.kind === 'vsource' ? [el.pos, el.neg] : [el.a, el.b];
 }

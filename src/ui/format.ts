@@ -33,6 +33,12 @@ export function formatSI(value: number, unit: string, digits = 3): string {
   return `${scaled.toFixed(decimals)} ${prefix}${unit}`;
 }
 
+const kWhFormat = new Intl.NumberFormat('zh-CN', { useGrouping: false, maximumFractionDigits: 9 });
+
+export function formatKWh(value: number): string {
+  return `${kWhFormat.format(value)} kWh`;
+}
+
 /** Fixed-decimals formatting used on meter readouts (e.g. 0.30 A). */
 export function formatMeter(value: number, full: number): string {
   const decimals = full <= 0.6 ? 3 : full <= 3 ? 2 : 1;
@@ -47,6 +53,7 @@ export function formatProbe(value: number, unit: 'V' | 'A'): string {
 
 /** Readings for the property panel: absurd short-circuit magnitudes are shown qualitatively. */
 export function formatReading(value: number, unit: string, shorted = false): string {
+  if (unit === 'kWh') return formatKWh(value);
   if (unit === 'r/min') return `${Math.round(value)} r/min`;
   if (!unit) return String(Number(value.toPrecision(3)));
   if (shorted && ((unit === 'A' && Math.abs(value) >= 100) || (unit === 'W' && Math.abs(value) >= 1000))) return '极大（短路）';
