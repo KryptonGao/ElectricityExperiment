@@ -2,12 +2,14 @@ import type { ComponentInstance } from '../../circuit/types';
 import type { ComponentAnalysis } from '../../circuit/definition';
 import type { MeterState } from '../../circuit/components/meters';
 import { boxResistance, throwPosition } from '../../circuit/components/changeover';
+import type { LEDState, BuzzerState } from '../../circuit/components/indicators';
 import { formatMeter } from '../format';
 import { batteryRenderer, supplyRenderer } from './sources';
 import { resistorRenderer, rheostatRenderer, switchRenderer } from './passive';
 import { lampRenderer } from './lamp';
 import { meterRenderer } from './meters';
 import { spdtRenderer, dpdtRenderer, resistanceBoxRenderer } from './changeover';
+import { ledRenderer, buzzerRenderer } from './indicators';
 import type { ComponentRenderer } from './types';
 
 /**
@@ -35,6 +37,8 @@ registerRenderer('voltmeter', meterRenderer);
 registerRenderer('spdt', spdtRenderer);
 registerRenderer('dpdt', dpdtRenderer);
 registerRenderer('resistanceBox', resistanceBoxRenderer);
+registerRenderer('led', ledRenderer);
+registerRenderer('buzzer', buzzerRenderer);
 
 /** Short spec text shown under a component on the canvas. */
 export function componentCaption(comp: ComponentInstance, analysis: ComponentAnalysis | undefined, showReadings: boolean): string {
@@ -58,6 +62,10 @@ export function componentCaption(comp: ComponentInstance, analysis: ComponentAna
       return `${label}  ${throwPosition(comp)} 档`;
     case 'resistanceBox':
       return `${label}  ${boxResistance(comp)} Ω`;
+    case 'led':
+      return `${label}  ${(analysis?.state as LEDState | undefined)?.lit ? '发光' : '未亮'}`;
+    case 'buzzer':
+      return `${label}  ${(analysis?.state as BuzzerState | undefined)?.sounding ? '鸣响' : '未鸣响'}`;
     case 'ammeter':
     case 'voltmeter': {
       const s = analysis?.state as MeterState | undefined;

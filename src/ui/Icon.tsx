@@ -25,6 +25,8 @@ const PATHS: Record<string, string> = {
   chevronDown: 'm6 9 6 6 6-6',
   gauge: 'M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0M12 14h.01',
   eraser: 'M7 21h10M5 15l9-9 5 5-9 9H7z',
+  volume: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
+  volumeOff: 'M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6',
 };
 
 export function Icon({ name, size = 16, className = '' }: { name: keyof typeof PATHS | string; size?: number; className?: string }) {

@@ -31,6 +31,7 @@ export interface EditorState {
   snap: boolean;
   showCurrent: boolean;
   showLabels: boolean;
+  buzzerMuted: boolean;
   /** Show voltage / current tags next to components on the canvas. */
   showProbes: boolean;
   viewport: Viewport;
@@ -71,6 +72,7 @@ export interface EditorState {
   toggleCurrent(): void;
   toggleLabels(): void;
   toggleProbes(): void;
+  toggleBuzzerMuted(): void;
   setViewport(v: Viewport): void;
 }
 
@@ -100,6 +102,7 @@ export const useEditor = create<EditorState>((set, get) => {
     showCurrent: true,
     showLabels: true,
     showProbes: true,
+    buzzerMuted: false,
     viewport: { x: 0, y: 0, zoom: 1 },
     experiment: { id: null, name: '未命名实验', dirty: false },
 
@@ -238,6 +241,9 @@ export const useEditor = create<EditorState>((set, get) => {
     },
     toggleProbes() {
       set({ showProbes: !get().showProbes });
+    },
+    toggleBuzzerMuted() {
+      set({ buzzerMuted: !get().buzzerMuted });
     },
     setViewport(viewport) {
       set({ viewport });

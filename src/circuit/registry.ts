@@ -4,6 +4,7 @@ import { knifeSwitch, resistor, rheostat } from './components/passive';
 import { lamp } from './components/lamp';
 import { ammeter, voltmeter } from './components/meters';
 import { spdt, dpdt, resistanceBox } from './components/changeover';
+import { led, buzzer } from './components/indicators';
 
 /**
  * Component registry. New components register here (or at runtime through
@@ -28,6 +29,6 @@ export function listDefinitions(): ComponentDefinition<any>[] {
 [
   battery, powerSupply,
   knifeSwitch, spdt, dpdt, rheostat, resistanceBox,
-  resistor, lamp,
+  resistor, lamp, led, buzzer,
   ammeter, voltmeter,
 ].forEach(registerComponent);

@@ -13,6 +13,7 @@ import { saveCurrent } from './fileActions';
 import { TEMPLATES } from './templates';
 import { useToasts } from './toasts';
 import { Icon } from './Icon';
+import { BuzzerAudio } from './BuzzerAudio';
 
 function useShortcuts(openArchive: () => void) {
   useEffect(() => {
@@ -184,11 +185,13 @@ function WiringHint() {
 
 export function App() {
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const buzzerMuted = useEditor((state) => state.buzzerMuted);
   useShortcuts(() => setArchiveOpen(true));
   useAutosave();
 
   return (
     <SimulationProvider>
+      <BuzzerAudio muted={buzzerMuted} />
       <SvgDefs />
       <div className="flex h-screen flex-col bg-slate-100 text-slate-800">
         <Toolbar onOpenArchive={() => setArchiveOpen(true)} />
