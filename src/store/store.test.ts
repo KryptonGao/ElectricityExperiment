@@ -4,6 +4,7 @@ import { useEditor } from './editorStore';
 import { deleteExperiment, getExperiment, listExperiments, loadAutosave, saveAutosave, saveExperiment } from './persistence';
 import { parseExperimentFile, toExperimentFile } from '../circuit/serialize';
 import { CircuitBuilder } from '../circuit/factory';
+import { getDefinition } from '../circuit/registry';
 
 beforeEach(() => useEditor.getState().newExperiment());
 
@@ -98,6 +99,28 @@ describe('import / export', () => {
     const { name, doc } = parseExperimentFile(text);
     expect(name).toBe('测试');
     expect(doc).toEqual(b.doc);
+  });
+
+  it('保留扩展元件的接线、档位、示波刻度和锁定状态', () => {
+    const builder = new CircuitBuilder();
+    builder.add('spdt', { position: 2 });
+    builder.add('dpdt', { position: 2 });
+    builder.add('resistanceBox', { thousands: 1, ones: 7 });
+    builder.add('led', { forwardVoltage: 2.2 });
+    builder.add('buzzer', { ratedVoltage: 3 });
+    builder.add('oscilloscope', { voltsPerDiv: 0.5, secondsPerDiv: 1 });
+    builder.add('fuse', { ratedCurrent: 0.4 });
+    builder.add('circuitBreaker', { ratedCurrent: 0.6 });
+    const components = builder.doc.components;
+    for (const [index, comp] of components.entries()) {
+      comp.rotation = 90;
+      if (comp.type === 'fuse' || comp.type === 'circuitBreaker') comp.damaged = true;
+      const next = components[(index + 1) % components.length];
+      const to = getDefinition(next.type)!.terminals[0].id;
+      for (const terminal of getDefinition(comp.type)!.terminals) builder.wire(comp.id, terminal.id, next.id, to);
+    }
+    const file = JSON.stringify(toExperimentFile(builder.doc, '接线实验'));
+    expect(parseExperimentFile(file).doc).toEqual(builder.doc);
   });
 
   it('rejects garbage and drops dangling wires', () => {
