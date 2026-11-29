@@ -15,9 +15,8 @@ interface Props {
 /** Component body (rotated), selection frame and fault halo. Terminals are drawn separately on top of wires. */
 export const ComponentBody = memo(function ComponentBody({ comp, analysis, view, selected }: Props) {
   const def = getDefinition(comp.type);
-  const renderer = getRenderer(comp.type);
-  if (!def || !renderer) return null;
-  const Body = view === 'realistic' ? renderer.realistic : renderer.schematic;
+  if (!def) return null;
+  const Body = getRenderer(comp.type)?.[view];
   const { w, h } = def.size;
   const worst = analysis?.faults.reduce<'danger' | 'warning' | null>(
     (acc, f) => (f.severity === 'danger' ? 'danger' : f.severity === 'warning' && acc !== 'danger' ? 'warning' : acc),
@@ -46,7 +45,7 @@ export const ComponentBody = memo(function ComponentBody({ comp, analysis, view,
           pointerEvents="none"
         />
       )}
-      <Body comp={comp} state={analysis?.state} view={view} />
+      {Body && <Body comp={comp} state={analysis?.state} view={view} />}
       {selected && (
         <rect
           x={-w / 2 - 5}

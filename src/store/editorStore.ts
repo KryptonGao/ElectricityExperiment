@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { emptyDoc, type CircuitDoc, type ParamValue, type Point, type TerminalRef, type WireColor } from '../circuit/types';
+import { emptyDoc, type CircuitDoc, type ParamValue, type Point, type TerminalRef, type WireAttachment, type WireColor, type WireEnd } from '../circuit/types';
 import * as ops from './docOps';
 
 export type Selection = { kind: 'component'; id: string } | { kind: 'wire'; id: string } | null;
@@ -55,6 +55,11 @@ export interface EditorState {
   repairComponent(id: string): void;
   latchDamage(ids: string[]): void;
   addWire(from: TerminalRef, to: TerminalRef, points?: Point[]): string | null;
+  addWireBetween(from: WireAttachment, to: WireAttachment, points?: Point[]): string | null;
+  connectToWire(from: TerminalRef, wireId: string, at: Point, points?: Point[]): string | null;
+  reconnectWireEnd(wireId: string, end: WireEnd, attachment: WireAttachment): string | null;
+  insertJunction(wireId: string, at: Point): void;
+  joinWiresAt(firstId: string, secondId: string, at: Point): void;
   removeWire(id: string): void;
   setWirePoints(id: string, points: Point[], opt?: HistoryOpt): void;
   setWireColor(id: string, color: WireColor): void;
@@ -90,6 +95,21 @@ export const useEditor = create<EditorState>((set, get) => {
       future: record ? [] : get().future,
       experiment: { ...get().experiment, dirty: true },
     });
+  };
+
+  const applyWire = (edit: (doc: CircuitDoc) => { doc: CircuitDoc; id: string | null }) => {
+    const { doc, id } = edit(get().doc);
+    apply(() => doc);
+    if (id) set({ selection: { kind: 'wire', id } });
+    return id;
+  };
+
+  const applyJunction = (edit: (doc: CircuitDoc) => { doc: CircuitDoc; node: TerminalRef | null }) => {
+    const original = get().doc;
+    const { doc, node } = edit(original);
+    if (!node || doc === original) return;
+    apply(() => doc);
+    set({ selection: { kind: 'component', id: node.componentId } });
   };
 
   return {
@@ -166,7 +186,7 @@ export const useEditor = create<EditorState>((set, get) => {
     },
     removeComponent(id) {
       apply((d) => ops.removeComponents(d, [id]));
-      if (get().selection?.id === id) set({ selection: null });
+      if (!validSelection(get())) set({ selection: null });
     },
     setParam(id, key, value, opt) {
       apply((d) => ops.setParam(d, id, key, value), opt);
@@ -188,18 +208,26 @@ export const useEditor = create<EditorState>((set, get) => {
       apply((d) => ops.setDamaged(d, ids, true), { history: false });
     },
     addWire(from, to, points = []) {
-      let id: string | null = null;
-      apply((d) => {
-        const r = ops.addWire(d, from, to, points);
-        id = r.id;
-        return r.doc;
-      });
-      if (id) set({ selection: { kind: 'wire', id } });
-      return id;
+      return applyWire((doc) => ops.addWire(doc, from, to, points));
+    },
+    addWireBetween(from, to, points = []) {
+      return applyWire((doc) => ops.addWireBetween(doc, from, to, points));
+    },
+    connectToWire(from, wireId, at, points = []) {
+      return get().addWireBetween({ kind: 'terminal', ref: from }, { kind: 'wire', wireId, at }, points);
+    },
+    reconnectWireEnd(wireId, end, attachment) {
+      return applyWire((doc) => ops.reconnectWireEnd(doc, wireId, end, attachment));
+    },
+    insertJunction(wireId, at) {
+      applyJunction((doc) => ops.splitWireAt(doc, wireId, at));
+    },
+    joinWiresAt(firstId, secondId, at) {
+      applyJunction((doc) => ops.joinWiresAt(doc, firstId, secondId, at));
     },
     removeWire(id) {
       apply((d) => ops.removeWires(d, [id]));
-      if (get().selection?.id === id) set({ selection: null });
+      if (!validSelection(get())) set({ selection: null });
     },
     setWirePoints(id, points, opt) {
       apply((d) => ops.setWirePoints(d, id, points), opt);

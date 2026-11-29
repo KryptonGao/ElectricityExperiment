@@ -176,7 +176,7 @@ function Toasts() {
 function WiringHint() {
   return (
     <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-white/85 px-3 py-1.5 text-[11px] text-slate-500 shadow-sm ring-1 ring-slate-200 backdrop-blur">
-      滚轮缩放 · 拖动空白处平移 · 双击导线加折点
+      滚轮缩放 · 双击导线加折点 · Shift+单击连接交叉处
     </div>
   );
 }

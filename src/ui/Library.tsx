@@ -1,11 +1,14 @@
+import { JUNCTION_TYPE } from '../circuit/components/junction';
 import { listDefinitions } from '../circuit/registry';
 import type { ComponentCategory, ComponentDefinition } from '../circuit/definition';
 import { useEditor } from '../store/editorStore';
 import { snap } from '../circuit/geometry';
 import { canvasApi, DND_MIME } from './canvas/Canvas';
+import { JunctionMark } from './canvas/TerminalView';
 import { getRenderer } from './renderers';
 
 const CATEGORY_LABEL: Record<ComponentCategory, string> = {
+  wiring: '接线',
   source: '电源',
   control: '控制与调节',
   load: '用电器',
@@ -15,6 +18,14 @@ const CATEGORY_LABEL: Record<ComponentCategory, string> = {
 
 function Preview({ def }: { def: ComponentDefinition<any> }) {
   const view = useEditor((s) => s.view);
+  if (def.type === JUNCTION_TYPE) {
+    return (
+      <svg viewBox="-19 -19 38 38" aria-hidden="true" className="pointer-events-none h-full w-full">
+        <path d="M-13 0 H13 M0 0 V13" fill="none" stroke={view === 'realistic' ? '#475569' : '#1f2937'} strokeWidth={2} strokeLinecap="round" />
+        <JunctionMark view={view} />
+      </svg>
+    );
+  }
   const r = getRenderer(def.type);
   if (!r) return null;
   const Body = view === 'realistic' ? r.realistic : r.schematic;
@@ -92,7 +103,7 @@ export function Library() {
         ))}
       </div>
       <div className="border-t border-slate-200 px-4 py-2.5 text-[10.5px] leading-relaxed text-slate-500">
-        点击接线柱开始接线，点击空白处添加折点，再点击另一接线柱完成。
+        点击接线柱或从导线上拖出新线。点空白处加折点，靠近导线会吸附；点击或松开完成连接。
       </div>
     </aside>
   );

@@ -129,7 +129,7 @@ export interface AnalyzeContext {
   connected(t1: string, t2: string): boolean;
 }
 
-export type ComponentCategory = 'source' | 'control' | 'load' | 'resistance' | 'meter';
+export type ComponentCategory = 'wiring' | 'source' | 'control' | 'load' | 'resistance' | 'meter';
 
 export interface ComponentDefinition<S = unknown> {
   type: string;

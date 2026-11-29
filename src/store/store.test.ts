@@ -4,6 +4,7 @@ import { useEditor } from './editorStore';
 import { deleteExperiment, getExperiment, listExperiments, loadAutosave, saveAutosave, saveExperiment } from './persistence';
 import { parseExperimentFile, toExperimentFile } from '../circuit/serialize';
 import { CircuitBuilder } from '../circuit/factory';
+import { JUNCTION_TERMINAL, JUNCTION_TYPE } from '../circuit/components/junction';
 import { getDefinition } from '../circuit/registry';
 
 beforeEach(() => useEditor.getState().newExperiment());
@@ -52,6 +53,142 @@ describe('editor store', () => {
     expect(useEditor.getState().doc.wires[0].color).toBe('red');
     useEditor.getState().removeComponent(b);
     expect(useEditor.getState().doc.wires).toHaveLength(0);
+  });
+
+  it('branches a bent wire in one undo step and preserves its route and color', () => {
+    const editor = useEditor.getState();
+    const source = editor.addComponent('battery', -240, -60);
+    const load = editor.addComponent('resistor', 240, 60);
+    const branchLoad = editor.addComponent('resistor', 220, 180);
+    const from = { componentId: source, terminalId: 'pos' };
+    const to = { componentId: load, terminalId: 'a' };
+    const branchFrom = { componentId: branchLoad, terminalId: 'a' };
+    const route = [{ x: -40, y: -60 }, { x: 0, y: 60 }, { x: 100, y: 60 }];
+    const originalWire = editor.addWire(from, to, route)!;
+    editor.setWireColor(originalWire, 'green');
+    const original = useEditor.getState().doc;
+    const historyLength = useEditor.getState().past.length;
+
+    const branchPoints = [{ x: 60, y: 140 }];
+    const branch = editor.connectToWire(branchFrom, originalWire, { x: 42, y: 64 }, branchPoints);
+    const connected = useEditor.getState().doc;
+    const junction = connected.components.find((comp) => comp.type === JUNCTION_TYPE)!;
+    const node = { componentId: junction.id, terminalId: JUNCTION_TERMINAL };
+    expect(junction).toMatchObject({ x: 42, y: 60, params: { automatic: true } });
+    expect(connected.wires).toMatchObject([
+      { id: originalWire, from, to: node, points: route.slice(0, 2), color: 'green' },
+      { from: node, to, points: route.slice(2), color: 'green' },
+      { id: branch, from: branchFrom, to: node, points: branchPoints },
+    ]);
+    expect(useEditor.getState().past).toHaveLength(historyLength + 1);
+    expect(parseExperimentFile(JSON.stringify(toExperimentFile(connected, '分支实验'))).doc).toEqual(connected);
+
+    editor.undo();
+    expect(useEditor.getState().doc).toBe(original);
+    editor.redo();
+    expect(useEditor.getState().doc).toBe(connected);
+    editor.select({ kind: 'component', id: junction.id });
+    editor.removeWire(branch!);
+    expect(useEditor.getState().doc).toEqual(original);
+    expect(useEditor.getState().selection).toBeNull();
+    editor.undo();
+    expect(useEditor.getState().doc).toBe(connected);
+    editor.removeComponent(junction.id);
+    expect(useEditor.getState().doc.wires).toHaveLength(0);
+  });
+
+  it('inserts a junction at an existing bend without duplicating the bend or a terminal', () => {
+    const editor = useEditor.getState();
+    const source = editor.addComponent(JUNCTION_TYPE, 0, 0);
+    const load = editor.addComponent('resistor', 180, 0);
+    const from = { componentId: source, terminalId: JUNCTION_TERMINAL };
+    const to = { componentId: load, terminalId: 'a' };
+    const bend = { x: 60, y: 40 };
+    const wireId = editor.addWire(from, to, [bend])!;
+    const original = useEditor.getState().doc;
+
+    editor.insertJunction(wireId, { x: 0, y: 0 });
+    expect(editor.connectToWire(from, wireId, { x: 0, y: 0 })).toBeNull();
+    expect(useEditor.getState().doc).toBe(original);
+
+    editor.insertJunction(wireId, bend);
+    const { doc, selection } = useEditor.getState();
+    const junction = doc.components[2];
+    const node = { componentId: junction.id, terminalId: JUNCTION_TERMINAL };
+    expect(junction).toMatchObject({ type: JUNCTION_TYPE, params: { automatic: false }, ...bend });
+    expect(selection).toEqual({ kind: 'component', id: junction.id });
+    expect(doc.wires).toMatchObject([{ from, to: node, points: [] }, { from: node, to, points: [] }]);
+    const branch = editor.addWire(node, { componentId: load, terminalId: 'b' });
+    editor.removeWire(branch!);
+    expect(useEditor.getState().doc).toEqual(doc);
+  });
+
+  it('joins a crossing only on request and keeps a node with three or more legs', () => {
+    const editor = useEditor.getState();
+    const left = { componentId: editor.addComponent('resistor', -240, 0), terminalId: 'b' };
+    const right = { componentId: editor.addComponent('resistor', 240, 0), terminalId: 'a' };
+    const top = { componentId: editor.addComponent('resistor', -60, -180), terminalId: 'b' };
+    const bottom = { componentId: editor.addComponent('resistor', 60, 180), terminalId: 'a' };
+    const extra = { componentId: editor.addComponent('resistor', -240, 180), terminalId: 'b' };
+    const horizontal = editor.addWire(left, right)!;
+    const vertical = editor.addWire(top, bottom)!;
+    const original = useEditor.getState().doc;
+    editor.joinWiresAt(horizontal, vertical, { x: 10, y: 0 });
+    expect(useEditor.getState().doc).toBe(original);
+
+    editor.joinWiresAt(horizontal, vertical, { x: 0, y: 0 });
+    const connected = useEditor.getState().doc;
+    const junction = connected.components.find((comp) => comp.type === JUNCTION_TYPE)!;
+    const node = { componentId: junction.id, terminalId: JUNCTION_TERMINAL };
+    expect(connected.wires).toMatchObject([{ from: left, to: node }, { from: node, to: right }, { from: top, to: node }, { from: node, to: bottom }]);
+    const continuation = connected.wires[3];
+    editor.addWire(extra, node);
+    expect(useEditor.getState().doc.wires).toHaveLength(5);
+    editor.removeComponent(extra.componentId);
+    editor.removeWire(vertical);
+    expect(useEditor.getState().doc.components).toContain(junction);
+    expect(useEditor.getState().doc.wires).toHaveLength(3);
+    editor.removeWire(continuation.id);
+    expect(useEditor.getState().doc.components).not.toContain(junction);
+    expect(useEditor.getState().doc.wires).toEqual([original.wires[0]]);
+  });
+
+  it('merges outgoing legs in route order without discarding the turn or retained color', () => {
+    const editor = useEditor.getState();
+    const left = { componentId: editor.addComponent('resistor', -240, 0), terminalId: 'b' };
+    const right = { componentId: editor.addComponent('resistor', 240, 0), terminalId: 'a' };
+    const bottom = { componentId: editor.addComponent('resistor', 60, 180), terminalId: 'a' };
+    const turn = { x: 0, y: 20 };
+    const tailBend = { x: 80, y: 20 };
+    const original = editor.addWire(left, right, [turn, tailBend])!;
+    editor.setWireColor(original, 'green');
+    const branchRoute = [{ x: 0, y: 60 }, { x: -40, y: 120 }];
+    editor.addWireBetween({ kind: 'wire', wireId: original, at: turn }, { kind: 'terminal', ref: bottom }, branchRoute);
+    const continuation = useEditor.getState().doc.wires[1];
+
+    editor.removeWire(original);
+    expect(useEditor.getState().doc.wires).toEqual([
+      { ...continuation, from: bottom, to: right, points: [...branchRoute].reverse().concat(turn, tailBend), color: 'green' },
+    ]);
+  });
+
+  it('prunes a dangling automatic node and merges the next node after removing a component', () => {
+    const editor = useEditor.getState();
+    const removed = editor.addComponent('resistor', 0, 0);
+    const left = { componentId: editor.addComponent('resistor', -240, 120), terminalId: 'b' };
+    const right = { componentId: editor.addComponent('resistor', 240, 120), terminalId: 'a' };
+    const stub = editor.addWire({ componentId: removed, terminalId: 'a' }, { componentId: removed, terminalId: 'b' })!;
+    const trunk = editor.addWire(left, right)!;
+    const originalTrunk = useEditor.getState().doc.wires[1];
+    editor.addWireBetween({ kind: 'wire', wireId: stub, at: { x: 0, y: 0 } }, { kind: 'wire', wireId: trunk, at: { x: 0, y: 120 } });
+    const branched = useEditor.getState().doc;
+    expect(branched.wires).toHaveLength(5);
+
+    editor.removeComponent(removed);
+    expect(useEditor.getState().doc.components).toHaveLength(2);
+    expect(useEditor.getState().doc.wires).toEqual([originalTrunk]);
+    editor.undo();
+    expect(useEditor.getState().doc).toBe(branched);
   });
 
   it('meter range switching rewires the positive terminal', () => {

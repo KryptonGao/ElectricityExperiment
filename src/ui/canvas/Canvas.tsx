@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDefinition } from '../../circuit/registry';
+import { JUNCTION_TYPE } from '../../circuit/components/junction';
 import { RHEOSTAT_TRACK } from '../../circuit/components/passive';
-import { componentBounds, GRID, rotatePoint, snap as snapTo, terminalPosition, unrotatePoint, wirePolyline } from '../../circuit/geometry';
-import { terminalKey, type Point, type TerminalRef } from '../../circuit/types';
+import { componentBounds, GRID, projectOntoPolyline, rotatePoint, snap as snapTo, terminalRefPosition, unrotatePoint, wirePolyline } from '../../circuit/geometry';
+import { terminalKey, type Point, type TerminalRef, type Wire, type WireAttachment, type WireEnd } from '../../circuit/types';
 import { MAX_ZOOM, MIN_ZOOM, useEditor } from '../../store/editorStore';
 import { useSimulation } from '../simulation';
 import { componentCaption } from '../renderers';
@@ -10,6 +11,7 @@ import { ComponentBody } from './ComponentView';
 import { TerminalView } from './TerminalView';
 import { WIRE_COLORS, WireView, roundedPath } from './WireView';
 import { ProbeTag } from './ProbeTag';
+import { findWireCrossing, snapWireEnd, wiringHit, WIRE_SNAP_PX, type WirePath, type WireSnap } from './wireSnapping';
 
 export const DND_MIME = 'application/x-lab-component';
 
@@ -18,32 +20,27 @@ type Drag =
   | { kind: 'slider'; id: string }
   | { kind: 'bend'; wireId: string; index: number }
   | { kind: 'pan'; startClient: Point; vp0: { x: number; y: number }; moved: boolean }
-  | { kind: 'wire-start'; startClient: Point; moved: boolean };
+  | { kind: 'wire'; origin: WiringOrigin; clickFrom?: TerminalRef; startClient: Point; moved: boolean };
+
+type WiringOrigin = { kind: 'new'; from: WireAttachment } | { kind: 'reconnect'; wireId: string; end: WireEnd };
 
 interface Wiring {
-  from: TerminalRef;
+  origin: WiringOrigin;
   points: Point[];
   cursor: Point;
+  target: WireSnap | null;
 }
 
-function parseTerminal(key: string): TerminalRef {
-  const i = key.lastIndexOf(':');
-  return { componentId: key.slice(0, i), terminalId: key.slice(i + 1) };
+function wireEndAt(wire: Wire | undefined, key: string): WireEnd | undefined {
+  if (wire && terminalKey(wire.from) === key) return 'from';
+  if (wire && terminalKey(wire.to) === key) return 'to';
 }
 
-function distToSegment(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len2 = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
-
-/** Imperative handle so the toolbar can zoom / fit without prop drilling. */
-export const canvasApi: { fit: () => void; zoomBy: (f: number) => void; center: () => Point } = {
+export const canvasApi: { fit: () => void; zoomBy: (f: number) => void; center: () => Point; reconnect: (wireId: string, end: WireEnd) => void } = {
   fit: () => {},
   zoomBy: () => {},
   center: () => ({ x: 0, y: 0 }),
+  reconnect: () => {},
 };
 
 export function Canvas() {
@@ -56,11 +53,18 @@ export function Canvas() {
   const showCurrent = useEditor((s) => s.showCurrent);
   const showLabels = useEditor((s) => s.showLabels);
   const showProbes = useEditor((s) => s.showProbes);
+  const experimentSession = useEditor((s) => s.experimentSession);
   const sim = useSimulation();
-  const [wiring, setWiring] = useState<Wiring | null>(null);
+  const [draft, setWiring] = useState<Wiring | null>(null);
   const [hoverTerminal, setHoverTerminal] = useState<string | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const drag = useRef<Drag | null>(null);
+
+  useEffect(() => {
+    setWiring(null);
+    setHoverTerminal(null);
+    if (drag.current?.kind === 'wire') drag.current = null;
+  }, [experimentSession]);
 
   const api = useEditor.getState;
   const snapV = useCallback((v: number) => (snapOn ? snapTo(v) : v), [snapOn]);
@@ -90,6 +94,12 @@ export function Canvas() {
       const vp = api().viewport;
       if (!r) return { x: 0, y: 0 };
       return { x: (r.width / 2 - vp.x) / vp.zoom, y: (r.height / 2 - vp.y) / vp.zoom };
+    };
+    canvasApi.reconnect = (wireId, end) => {
+      const current = api().doc;
+      const wire = current.wires.find((item) => item.id === wireId);
+      const cursor = wire && terminalRefPosition(current, wire[end]);
+      if (cursor) setWiring({ origin: { kind: 'reconnect', wireId, end }, points: [], cursor, target: null });
     };
     canvasApi.fit = () => {
       const r = svgRef.current?.getBoundingClientRect();
@@ -136,7 +146,10 @@ export function Canvas() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input,textarea,select')) return;
-      if (e.key === 'Escape') setWiring(null);
+      if (e.key === 'Escape') {
+        setWiring(null);
+        if (drag.current?.kind === 'wire') drag.current = null;
+      }
       if (e.code === 'Space' && !(e.target as HTMLElement)?.closest('button,summary')) {
         setSpaceDown(true);
         e.preventDefault();
@@ -163,13 +176,16 @@ export function Canvas() {
       return def.terminals.map((t) => {
         const off = rotatePoint({ x: t.x, y: t.y }, comp.rotation);
         const len = Math.hypot(off.x, off.y) || 1;
+        const ref = { componentId: comp.id, terminalId: t.id };
+        const key = terminalKey(ref);
         return {
           comp,
           def: t,
-          key: `${comp.id}:${t.id}`,
+          ref,
+          key,
           pos: { x: comp.x + off.x, y: comp.y + off.y },
           inward: { x: -off.x / len, y: -off.y / len },
-          count: counts.get(`${comp.id}:${t.id}`) ?? 0,
+          count: counts.get(key) ?? 0,
         };
       });
     });
@@ -185,22 +201,39 @@ export function Canvas() {
     return set;
   }, [doc]);
 
-  const wirePolys = useMemo(
-    () => doc.wires.map((w) => ({ wire: w, pts: wirePolyline(doc, w) })).filter((w): w is { wire: typeof w.wire; pts: Point[] } => !!w.pts),
-    [doc],
-  );
+  const wirePolys = useMemo<WirePath[]>(() => doc.wires.flatMap((wire) => {
+    const pts = wirePolyline(doc, wire);
+    return pts ? [{ wire, pts }] : [];
+  }), [doc]);
+  const selectedWire = selection?.kind === 'wire' ? doc.wires.find((wire) => wire.id === selection.id) : undefined;
+  const origin = draft?.origin;
+  const from = origin?.kind === 'new' ? origin.from : undefined;
+  const reconnecting = origin?.kind === 'reconnect' ? wirePolys.find(({ wire }) => wire.id === origin.wireId) : undefined;
+  const originWire = from?.kind === 'wire' ? wirePolys.find(({ wire }) => wire.id === from.wireId) : undefined;
+  const anchor = origin?.kind === 'reconnect' && reconnecting
+    ? reconnecting.pts[origin.end === 'to' ? 0 : reconnecting.pts.length - 1]
+    : from?.kind === 'terminal' ? terminalRefPosition(doc, from.ref)
+      : from?.kind === 'wire' && originWire ? projectOntoPolyline(originWire.pts, from.at)?.point : null;
+  const wiring = anchor ? draft : null;
+  const snapRadius = WIRE_SNAP_PX / viewport.zoom;
 
   // ---------- interaction ----------
-  const finishWire = (to: TerminalRef) => {
-    if (!wiring) return;
-    if (to.componentId === wiring.from.componentId && to.terminalId === wiring.from.terminalId) return;
-    api().addWire(wiring.from, to, wiring.points);
-    setWiring(null);
+  const findSnap = (source: WiringOrigin, at: Point, element: Element | null) => {
+    if (!element || !svgRef.current?.contains(element)) return null;
+    const moved = source.kind === 'reconnect' ? doc.wires.find((wire) => wire.id === source.wireId) : undefined;
+    const fixedTerminal = source.kind === 'reconnect' ? moved?.[source.end === 'from' ? 'to' : 'from']
+      : source.from.kind === 'terminal' ? source.from.ref : undefined;
+    const skipWire = source.kind === 'reconnect' ? source.wireId : source.from.kind === 'wire' ? source.from.wireId : undefined;
+    return snapWireEnd(at, terminals, wirePolys, {
+      hit: wiringHit(element), radius: snapRadius, skipWire, skipTerminal: fixedTerminal && terminalKey(fixedTerminal),
+    });
   };
 
-  const terminalAt = (clientX: number, clientY: number): string | null => {
-    const el = document.elementFromPoint(clientX, clientY) as Element | null;
-    return el?.closest('[data-terminal]')?.getAttribute('data-terminal') ?? null;
+  const finishWire = (source: WiringOrigin, target: WireSnap, points: Point[]) => {
+    const wireId = source.kind === 'new'
+      ? api().addWireBetween(source.from, target.attachment, points)
+      : api().reconnectWireEnd(source.wireId, source.end, target.attachment);
+    if (wireId) setWiring(null);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -222,18 +255,32 @@ export function Canvas() {
       return;
     }
 
-    const termKey = target.closest('[data-terminal]')?.getAttribute('data-terminal');
+    const hit = wiringHit(target);
     if (wiring) {
-      if (termKey) finishWire(parseTerminal(termKey));
-      else setWiring({ ...wiring, points: [...wiring.points, { x: snapV(world.x), y: snapV(world.y) }], cursor: world });
+      const snapped = findSnap(wiring.origin, world, target);
+      if (snapped) finishWire(wiring.origin, snapped, wiring.points);
+      else if (wiring.origin.kind === 'new' && !hit) {
+        setWiring({ ...wiring, points: [...wiring.points, { x: snapV(world.x), y: snapV(world.y) }], cursor: world, target: null });
+      }
       return;
     }
 
-    if (termKey) {
-      setWiring({ from: parseTerminal(termKey), points: [], cursor: world });
-      drag.current = { kind: 'wire-start', startClient: client, moved: false };
+    if (e.shiftKey) {
+      const crossing = findWireCrossing(wirePolys, world, snapRadius);
+      if (crossing) {
+        api().joinWiresAt(crossing.firstId, crossing.secondId, crossing.at);
+        return;
+      }
+    }
+
+    if (hit?.kind === 'terminal') {
+      const terminal = terminals.find((item) => item.key === hit.key);
+      if (!terminal) return;
+      const end = wireEndAt(selectedWire, hit.key);
+      const source: WiringOrigin = selectedWire && end ? { kind: 'reconnect', wireId: selectedWire.id, end }
+        : { kind: 'new', from: { kind: 'terminal', ref: terminal.ref } };
+      drag.current = { kind: 'wire', origin: source, clickFrom: terminal.ref, startClient: client, moved: false };
       svgRef.current!.setPointerCapture(e.pointerId);
-      api().select(null);
       return;
     }
 
@@ -263,9 +310,14 @@ export function Canvas() {
       return;
     }
 
-    const wireEl = target.closest('[data-wire]');
-    if (wireEl) {
-      api().select({ kind: 'wire', id: wireEl.getAttribute('data-wire')! });
+    if (hit?.kind === 'wire') {
+      api().select({ kind: 'wire', id: hit.id });
+      const poly = wirePolys.find(({ wire }) => wire.id === hit.id);
+      const projection = poly && projectOntoPolyline(poly.pts, world);
+      if (projection) {
+        const source: WiringOrigin = { kind: 'new', from: { kind: 'wire', wireId: hit.id, at: projection.point } };
+        drag.current = { kind: 'wire', origin: source, startClient: client, moved: false };
+      }
       return;
     }
 
@@ -285,9 +337,22 @@ export function Canvas() {
   const onPointerMove = (e: React.PointerEvent) => {
     const world = toWorld(e.clientX, e.clientY);
     const d = drag.current;
+    if (d?.kind === 'wire' && !d.moved) {
+      if (e.buttons === 0) {
+        drag.current = null;
+        return;
+      }
+      if (Math.hypot(e.clientX - d.startClient.x, e.clientY - d.startClient.y) <= 6) return;
+      d.moved = true;
+      svgRef.current?.setPointerCapture(e.pointerId);
+      if (d.origin.kind === 'new') api().select(null);
+      const target = findSnap(d.origin, world, document.elementFromPoint(e.clientX, e.clientY));
+      setWiring({ origin: d.origin, points: [], cursor: world, target });
+      return;
+    }
     if (wiring) {
-      setWiring((w) => (w ? { ...w, cursor: world } : w));
-      setHoverTerminal(terminalAt(e.clientX, e.clientY));
+      const target = findSnap(wiring.origin, world, document.elementFromPoint(e.clientX, e.clientY));
+      setWiring((active) => active && { ...active, cursor: world, target });
     } else if (!d) {
       const t = (e.target as Element).closest('[data-terminal]')?.getAttribute('data-terminal') ?? null;
       if (t !== hoverTerminal) setHoverTerminal(t);
@@ -318,9 +383,6 @@ export function Canvas() {
         api().setViewport({ ...api().viewport, x: d.vp0.x + dx, y: d.vp0.y + dy });
         break;
       }
-      case 'wire-start':
-        if (Math.hypot(e.clientX - d.startClient.x, e.clientY - d.startClient.y) > 6) d.moved = true;
-        break;
     }
   };
 
@@ -352,16 +414,29 @@ export function Canvas() {
       case 'bend':
         api().commitTransaction();
         break;
-      case 'wire-start': {
-        if (!d.moved) break; // click-click wiring continues
-        const t = terminalAt(e.clientX, e.clientY);
-        if (t) finishWire(parseTerminal(t));
+      case 'wire': {
+        if (e.type === 'pointercancel') {
+          setWiring(null);
+          break;
+        }
+        const world = toWorld(e.clientX, e.clientY);
+        if (!d.moved) {
+          if (d.clickFrom) {
+            api().select(null);
+            setWiring({ origin: { kind: 'new', from: { kind: 'terminal', ref: d.clickFrom } }, points: [], cursor: world, target: null });
+          }
+          break;
+        }
+        const target = findSnap(d.origin, world, document.elementFromPoint(e.clientX, e.clientY));
+        if (target) finishWire(d.origin, target, []);
+        if (d.origin.kind === 'reconnect') setWiring(null);
         break;
       }
     }
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (wiring) return;
     const target = e.target as Element;
     const world = toWorld(e.clientX, e.clientY);
     const bend = target.closest('[data-bend]')?.getAttribute('data-bend');
@@ -374,18 +449,10 @@ export function Canvas() {
     const wireId = target.closest('[data-wire]')?.getAttribute('data-wire');
     if (wireId) {
       const poly = wirePolys.find((p) => p.wire.id === wireId);
-      if (!poly) return;
-      let best = 0;
-      let bestD = Infinity;
-      for (let i = 0; i < poly.pts.length - 1; i++) {
-        const dd = distToSegment(world, poly.pts[i], poly.pts[i + 1]);
-        if (dd < bestD) {
-          bestD = dd;
-          best = i;
-        }
-      }
+      const nearest = poly && projectOntoPolyline(poly.pts, world);
+      if (!poly || !nearest) return;
       const pts = poly.wire.points.slice();
-      pts.splice(best, 0, { x: snapV(world.x), y: snapV(world.y) });
+      pts.splice(nearest.segmentIndex, 0, { x: snapV(world.x), y: snapV(world.y) });
       api().setWirePoints(wireId, pts);
       api().select({ kind: 'wire', id: wireId });
       return;
@@ -398,28 +465,34 @@ export function Canvas() {
     const type = e.dataTransfer.getData(DND_MIME);
     if (!type || !getDefinition(type)) return;
     e.preventDefault();
-    const w = toWorld(e.clientX, e.clientY);
-    api().addComponent(type, snapTo(w.x), snapTo(w.y));
+    const world = toWorld(e.clientX, e.clientY);
+    if (type === JUNCTION_TYPE) {
+      const hit = wiringHit(e.target as Element);
+      if (hit?.kind === 'terminal') return;
+      if (hit?.kind === 'wire') {
+        setWiring(null);
+        api().insertJunction(hit.id, world);
+        return;
+      }
+    }
+    api().addComponent(type, snapTo(world.x), snapTo(world.y));
   };
 
   // ---------- wiring preview ----------
   let preview: Point[] | null = null;
-  if (wiring) {
-    const start = terminalPosition(doc.components.find((c) => c.id === wiring.from.componentId)!, wiring.from.terminalId);
-    if (start) {
-      let end: Point = { x: snapV(wiring.cursor.x), y: snapV(wiring.cursor.y) };
-      if (hoverTerminal) {
-        const t = terminals.find((t) => t.key === hoverTerminal);
-        if (t) end = t.pos;
-      }
-      preview = [start, ...wiring.points, end];
-    }
+  const junctionPreview = wiring?.target?.attachment.kind === 'wire' ? wiring.target.pos : null;
+  if (wiring && anchor) {
+    const end = wiring.target?.pos ?? { x: snapV(wiring.cursor.x), y: snapV(wiring.cursor.y) };
+    const points = reconnecting?.wire.points ?? wiring.points;
+    preview = origin?.kind === 'reconnect' && origin.end === 'from' ? [end, ...points, anchor] : [anchor, ...points, end];
   }
 
-  const selectedWire = selection?.kind === 'wire' ? doc.wires.find((w) => w.id === selection.id) : undefined;
   const z = viewport.zoom;
   const realistic = view === 'realistic';
-  const wiringColor = wiring ? WIRE_COLORS[defaultColor(wiring.from)].main : '#2563eb';
+  const wiringColor = WIRE_COLORS[reconnecting?.wire.color ?? (from?.kind === 'terminal' ? defaultColor(from.ref) : 'blue')].main;
+  const anchorKey = from?.kind === 'terminal' ? terminalKey(from.ref) : null;
+  const targetAttachment = wiring?.target?.attachment;
+  const targetKey = targetAttachment?.kind === 'terminal' ? terminalKey(targetAttachment.ref) : null;
 
   function defaultColor(ref: TerminalRef) {
     const comp = doc.components.find((c) => c.id === ref.componentId);
@@ -439,6 +512,10 @@ export function Canvas() {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onPointerLeave={() => {
+        setHoverTerminal(null);
+        setWiring((active) => active?.target ? { ...active, target: null } : active);
+      }}
       onDoubleClick={onDoubleClick}
       onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
@@ -481,6 +558,8 @@ export function Canvas() {
             selected={selection?.kind === 'wire' && selection.id === wire.id}
             current={sim.wireCurrents[wire.id]}
             showCurrent={showCurrent}
+            wiring={!!wiring}
+            reconnecting={reconnecting?.wire.id === wire.id}
           />
         ))}
 
@@ -493,11 +572,14 @@ export function Canvas() {
             inward={t.inward}
             view={view}
             wireCount={t.count}
-            highlighted={hoverTerminal === t.key || (!!wiring && terminalKey(wiring.from) === t.key)}
+            junction={t.comp.type === JUNCTION_TYPE}
+            wireEnd={wiring ? undefined : wireEndAt(selectedWire, t.key)}
+            highlighted={wiring ? anchorKey === t.key || targetKey === t.key : hoverTerminal === t.key}
           />
         ))}
 
         {doc.components.map((c) => {
+          if (c.type === JUNCTION_TYPE && selection?.id !== c.id) return null;
           const b = componentBounds(c);
           const text = componentCaption(c, sim.components[c.id], showLabels);
           if (!text.trim()) return null;
@@ -526,7 +608,7 @@ export function Canvas() {
             return <ProbeTag key={`probe-${c.id}`} componentLabel={c.label ?? c.id} probe={probe} x={c.x} y={b.y + b.h + 22} />;
           })}
 
-        {selectedWire &&
+        {!wiring && selectedWire &&
           selectedWire.points.map((p, i) => (
             <rect
               key={i}
@@ -549,6 +631,12 @@ export function Canvas() {
             {preview.slice(1, -1).map((p, i) => (
               <circle key={i} cx={p.x} cy={p.y} r={3.5} fill="#2563eb" />
             ))}
+            {from?.kind === 'wire' && anchor && (
+              <circle cx={anchor.x} cy={anchor.y} r={6 / z} fill="#eff6ff" stroke="#2563eb" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+            )}
+            {junctionPreview && (
+              <circle data-testid="junction-preview" cx={junctionPreview.x} cy={junctionPreview.y} r={6 / z} fill="#eff6ff" stroke="#2563eb" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+            )}
           </g>
         )}
       </g>

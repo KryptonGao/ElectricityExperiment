@@ -77,3 +77,61 @@ export function wirePolyline(doc: CircuitDoc, wire: { from: TerminalRef; to: Ter
   if (!a || !b) return null;
   return [a, ...wire.points, b];
 }
+
+export function pointsCoincide(first: Point, second: Point): boolean {
+  return distanceSquared(first, second) <= 1e-12;
+}
+
+export function distanceSquared(first: Point, second: Point): number {
+  return (first.x - second.x) ** 2 + (first.y - second.y) ** 2;
+}
+
+interface PolylineProjection {
+  point: Point;
+  segmentIndex: number;
+  distanceSquared: number;
+}
+
+export function projectOntoPolyline(points: readonly Point[], at: Point): PolylineProjection | null {
+  let nearest: PolylineProjection | null = null;
+  for (let segmentIndex = 0; segmentIndex < points.length - 1; segmentIndex++) {
+    const start = points[segmentIndex];
+    const end = points[segmentIndex + 1];
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const fraction = lengthSquared ? ((at.x - start.x) * dx + (at.y - start.y) * dy) / lengthSquared : 0;
+    const point = fraction <= 0 ? start : fraction >= 1 ? end : { x: start.x + fraction * dx, y: start.y + fraction * dy };
+    const distance = distanceSquared(at, point);
+    if (distance < (nearest?.distanceSquared ?? Infinity)) nearest = { point, segmentIndex, distanceSquared: distance };
+  }
+  return nearest;
+}
+
+export function nearestPolylineCrossing(first: readonly Point[], second: readonly Point[], at: Point, radius: number): Point | null {
+  let nearest: Point | null = null;
+  let best = radius ** 2;
+  for (let firstIndex = 1; firstIndex < first.length; firstIndex++) {
+    const start = first[firstIndex - 1];
+    const firstDx = first[firstIndex].x - start.x;
+    const firstDy = first[firstIndex].y - start.y;
+    for (let secondIndex = 1; secondIndex < second.length; secondIndex++) {
+      const other = second[secondIndex - 1];
+      const secondDx = second[secondIndex].x - other.x;
+      const secondDy = second[secondIndex].y - other.y;
+      const determinant = firstDx * secondDy - firstDy * secondDx;
+      if (!determinant) continue;
+      const offsetX = other.x - start.x;
+      const offsetY = other.y - start.y;
+      const alongFirst = (offsetX * secondDy - offsetY * secondDx) / determinant;
+      const alongSecond = (offsetX * firstDy - offsetY * firstDx) / determinant;
+      if (alongFirst < 0 || alongFirst > 1 || alongSecond < 0 || alongSecond > 1) continue;
+      const point = { x: start.x + alongFirst * firstDx, y: start.y + alongFirst * firstDy };
+      const distance = distanceSquared(at, point);
+      if (distance > best) continue;
+      best = distance;
+      nearest = point;
+    }
+  }
+  return nearest;
+}

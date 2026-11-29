@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CircuitBuilder } from './factory';
 import { simulate } from './simulate';
+import { JUNCTION_TERMINAL, JUNCTION_TYPE } from './components/junction';
 import type { MeterState } from './components/meters';
 import type { LampState } from './components/lamp';
 import type { RheostatState, TwoTerminalState } from './components/passive';
@@ -78,6 +79,30 @@ describe('series circuit', () => {
 });
 
 describe('parallel and mixed circuits', () => {
+  it('a junction conducts between its attached wires, not wires that merely cross', () => {
+    const circuit = new CircuitBuilder();
+    const source = circuit.add('battery', {}, -240, 0);
+    const junction = circuit.add(JUNCTION_TYPE);
+    const first = circuit.add('resistor', {}, 180, 0);
+    const second = circuit.add('resistor', { resistance: 20 }, 180, 160);
+    const openLoad = circuit.add('resistor', {}, -120, -160);
+    const feed = circuit.wire(source, 'pos', junction, JUNCTION_TERMINAL);
+    const firstBranch = circuit.wire(junction, JUNCTION_TERMINAL, first, 'a');
+    const secondBranch = circuit.wire(junction, JUNCTION_TERMINAL, second, 'a');
+    circuit.wire(first, 'b', source, 'neg', [{ x: 240, y: -220 }, { x: -320, y: -220 }]);
+    circuit.wire(second, 'b', source, 'neg', [{ x: 240, y: 240 }, { x: -320, y: 240 }]);
+    const crossing = circuit.wire(openLoad, 'b', source, 'neg', [{ x: -60, y: 160 }]);
+
+    const result = simulate(circuit.doc);
+    expect(result.status).toBe('ok');
+    expect(codes(result)).not.toContain('source-short');
+    expect(result.components[junction].readings[0].value).toBe(3);
+    expect(result.wireCurrents[crossing]).toBe(0);
+    expect(result.wireCurrents[firstBranch]).toBeCloseTo(0.3, 3);
+    expect(result.wireCurrents[secondBranch]).toBeCloseTo(0.15, 3);
+    expect(result.wireCurrents[feed]).toBeCloseTo(result.wireCurrents[firstBranch] + result.wireCurrents[secondBranch], 8);
+  });
+
   it('two resistors in parallel share the voltage, currents add up (KCL)', () => {
     const b = new CircuitBuilder();
     const P = b.add('powerSupply', { voltage: 6 });

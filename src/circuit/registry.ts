@@ -12,6 +12,7 @@ import { relay } from './components/relay';
 import { energyMeter, wattmeter } from './components/powerMeters';
 import { multimeter } from './components/multimeter';
 import { ohmmeter } from './components/ohmmeter';
+import { junction } from './components/junction';
 
 /**
  * Component registry. New components register here (or at runtime through
@@ -34,7 +35,7 @@ export function listDefinitions(): ComponentDefinition<any>[] {
 }
 
 [
-  battery, powerSupply,
+  junction, battery, powerSupply,
   knifeSwitch, spdt, dpdt, relay, rheostat, resistanceBox, fuse, circuitBreaker,
   resistor, lamp, led, buzzer, motor, heater, electromagnet, bell,
   resistanceWire, ammeter, voltmeter, ohmmeter, energyMeter, wattmeter, multimeter, oscilloscope,

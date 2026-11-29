@@ -20,9 +20,13 @@ async function componentId(page: Page, label: string) {
   return (await page.getByTestId(`component-${label}`).getAttribute('data-component'))!;
 }
 
-async function connect(page: Page, a: string, b: string) {
-  await page.locator(`[data-terminal="${a}"] circle`).last().click();
-  await page.locator(`[data-terminal="${b}"] circle`).last().click();
+function terminal(page: Page, key: string) {
+  return page.getByTestId(`terminal-${key}`).locator('circle').last();
+}
+
+async function connect(page: Page, from: string, to: string) {
+  await terminal(page, from).click();
+  await terminal(page, to).click();
 }
 
 test('loads the default series experiment with correct readings', async ({ page }) => {
@@ -91,6 +95,181 @@ test('build a circuit from scratch, read meters, undo/redo and short circuit', a
   await expect(page.getByTestId('fault-banner')).toContainText('短路');
   await page.keyboard.press('Delete'); // the new wire is selected
   await expect(page.getByTestId('fault-banner')).toHaveCount(0);
+});
+
+test('finishes a wire on an existing wire to make a conducting branch', async ({ page }) => {
+  await emptyBench(page);
+  await drop(page, 'battery', -260, -140);
+  await drop(page, 'resistor', 200, -140);
+  await drop(page, 'resistor', 200, 100);
+  const source = await componentId(page, 'E1');
+  const load = await componentId(page, 'R1');
+  const branchLoad = await componentId(page, 'R2');
+  const canvas = (await page.getByTestId('canvas').boundingBox())!;
+  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  const wires = page.locator('[data-wire]');
+  const junction = page.getByTestId('component-J1');
+
+  await connect(page, `${source}:pos`, `${load}:a`);
+  await terminal(page, `${load}:b`).click();
+  await page.mouse.click(center.x + 260, center.y - 240);
+  await page.mouse.click(center.x - 340, center.y - 240);
+  await terminal(page, `${source}:neg`).click();
+  await expect(wires).toHaveCount(2);
+
+  await page.mouse.dblclick(center.x, center.y - 140);
+  await expect(page.locator('[data-bend]')).toHaveCount(1);
+  await expect(junction).toHaveCount(0);
+
+  await terminal(page, `${branchLoad}:a`).click();
+  await page.mouse.move(center.x + 3, center.y - 130);
+  await expect(page.getByTestId('junction-preview')).toHaveAttribute('cy', '-140');
+  await expect(junction).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('junction-preview')).toHaveCount(0);
+  await expect(wires).toHaveCount(2);
+
+  await terminal(page, `${branchLoad}:a`).click();
+  await page.mouse.click(center.x + 3, center.y - 130);
+  await expect(junction).toHaveAttribute('transform', /translate\(3,-140\)/);
+  await expect(wires).toHaveCount(4);
+  await page.getByTestId('undo').click();
+  await expect(junction).toHaveCount(0);
+  await expect(wires).toHaveCount(2);
+  await page.getByTestId('redo').click();
+  await expect(junction).toBeVisible();
+  await expect(wires).toHaveCount(4);
+
+  await connect(page, `${branchLoad}:b`, `${source}:neg`);
+  await page.getByTestId('view-schematic').click();
+  await expect(page.getByTestId('probe-R1-I')).toHaveText('0.300 A');
+  await expect(page.getByTestId('probe-R2-I')).toHaveText('0.300 A');
+  await page.mouse.click(center.x + 3, center.y - 156);
+  await expect(page.getByTestId('reading-connections')).toHaveText('3 根');
+
+  await page.mouse.click(center.x + 72, center.y - 20);
+  await page.keyboard.press('Delete');
+  await expect(junction).toHaveCount(0);
+  await expect(wires).toHaveCount(3);
+  await expect(page.getByTestId('probe-R1-I')).toHaveText('0.300 A');
+  await expect(page.getByTestId('probe-R2-I')).toHaveText('0 A');
+  await page.getByTestId('undo').click();
+  await expect(junction).toBeVisible();
+  await expect(wires).toHaveCount(5);
+});
+
+test('places a junction from the library or inserts it by dropping onto a wire', async ({ page }) => {
+  await emptyBench(page);
+  await page.getByTestId('view-schematic').click();
+  await drop(page, 'battery', -240, -120);
+  await drop(page, 'resistor', 200, -120);
+  const source = await componentId(page, 'E1');
+  const load = await componentId(page, 'R1');
+  await connect(page, `${source}:pos`, `${load}:a`);
+  const wires = page.locator('[data-wire]');
+
+  await drop(page, 'junction', 0, -120);
+  await expect(page.getByTestId('component-J1')).toBeVisible();
+  await expect(page.getByTestId('reading-connections')).toHaveText('2 根');
+  await expect(wires).toHaveCount(2);
+
+  await page.getByTestId('library-junction').click();
+  const standalone = await componentId(page, 'J2');
+  await expect(page.getByTestId('reading-connections')).toHaveText('0 根');
+  const end = (await terminal(page, `${standalone}:node`).boundingBox())!;
+  const canvas = (await page.getByTestId('canvas').boundingBox())!;
+  await page.mouse.move(canvas.x + canvas.width / 2 - 80, canvas.y + canvas.height / 2 - 120);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+  await expect(wires).toHaveCount(2);
+  await page.mouse.up();
+  await expect(page.getByTestId('component-J3')).toBeVisible();
+  await expect(wires).toHaveCount(4);
+});
+
+test('reattaches a selected wire endpoint and merges the old trunk in one undo step', async ({ page }) => {
+  await emptyBench(page);
+  await drop(page, 'resistor', -240, -140);
+  await drop(page, 'resistor', 240, -140);
+  await drop(page, 'resistor', -240, 100);
+  await drop(page, 'resistor', 240, 100);
+  const upperLeft = await componentId(page, 'R1');
+  const upperRight = await componentId(page, 'R2');
+  const lowerLeft = await componentId(page, 'R3');
+  const lowerRight = await componentId(page, 'R4');
+  await connect(page, `${upperLeft}:b`, `${upperRight}:a`);
+  await connect(page, `${lowerLeft}:b`, `${lowerRight}:a`);
+  const wireEnd = page.locator('[data-wire-end="to"]');
+  await expect(wireEnd).toHaveAttribute('data-terminal', `${lowerRight}:a`);
+  const end = (await terminal(page, `${lowerRight}:a`).boundingBox())!;
+  const canvas = (await page.getByTestId('canvas').boundingBox())!;
+  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  const junction = page.getByTestId('component-J1');
+  const wires = page.locator('[data-wire]');
+
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(center.x, center.y - 30, { steps: 8 });
+  await page.mouse.up();
+  await expect(wires).toHaveCount(2);
+  await expect(wireEnd).toHaveAttribute('data-terminal', `${lowerRight}:a`);
+
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(center.x + 25, center.y - 130, { steps: 8 });
+  await expect(page.getByTestId('junction-preview')).toHaveAttribute('cy', '-140');
+  await expect(junction).toHaveCount(0);
+  await page.mouse.up();
+  await expect(junction).toHaveAttribute('transform', /translate\(25,-140\)/);
+  await expect(wires).toHaveCount(3);
+  const automatic = await componentId(page, 'J1');
+  await expect(wireEnd).toHaveAttribute('data-terminal', `${automatic}:node`);
+
+  await page.getByRole('button', { name: '改接终点' }).click();
+  await terminal(page, `${lowerRight}:a`).click();
+  await expect(wireEnd).toHaveAttribute('data-terminal', `${lowerRight}:a`);
+  await expect(junction).toHaveCount(0);
+  await expect(wires).toHaveCount(2);
+  await page.getByTestId('undo').click();
+  await expect(junction).toBeVisible();
+  await expect(wires).toHaveCount(3);
+});
+
+test('leaves a crossing open unless joined, then accepts additional branches on the same node', async ({ page }) => {
+  await emptyBench(page);
+  await page.getByTestId('view-schematic').click();
+  await drop(page, 'resistor', -240, 0);
+  await drop(page, 'resistor', 240, 0);
+  await drop(page, 'resistor', -60, -180);
+  await drop(page, 'resistor', 60, 180);
+  await drop(page, 'resistor', -240, 180);
+  const left = await componentId(page, 'R1');
+  const right = await componentId(page, 'R2');
+  const top = await componentId(page, 'R3');
+  const bottom = await componentId(page, 'R4');
+  const extra = await componentId(page, 'R5');
+  await connect(page, `${left}:b`, `${right}:a`);
+  await connect(page, `${top}:b`, `${bottom}:a`);
+  const wires = page.locator('[data-wire]');
+  const junction = page.getByTestId('component-J1');
+  const canvas = (await page.getByTestId('canvas').boundingBox())!;
+  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+
+  await page.mouse.click(center.x, center.y);
+  await expect(junction).toHaveCount(0);
+  await expect(wires).toHaveCount(2);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(center.x, center.y);
+  await page.keyboard.up('Shift');
+  await expect(junction).toBeVisible();
+  await expect(wires).toHaveCount(4);
+  await expect(page.getByTestId('reading-connections')).toHaveText('4 根');
+
+  const node = await componentId(page, 'J1');
+  await connect(page, `${extra}:b`, `${node}:node`);
+  await expect(wires).toHaveCount(5);
+  await page.mouse.click(center.x + 15, center.y + 15);
+  await expect(page.getByTestId('reading-connections')).toHaveText('5 根');
 });
 
 test('switch toggling, schematic view and rheostat slider drag', async ({ page }) => {

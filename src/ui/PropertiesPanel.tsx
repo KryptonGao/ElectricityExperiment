@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getDefinition } from '../circuit/registry';
 import type { Fault, NumberParam, ParamSchema } from '../circuit/definition';
+import { JUNCTION_TYPE } from '../circuit/components/junction';
 import type { MeterState } from '../circuit/components/meters';
 import type { ComponentInstance, Wire, WireColor } from '../circuit/types';
 import { useEditor } from '../store/editorStore';
@@ -10,6 +11,7 @@ import { EnergyReading } from './EnergyMeters';
 import { TEMPLATES } from './templates';
 import { formatProbe, formatReading } from './format';
 import { Icon } from './Icon';
+import { canvasApi } from './canvas/Canvas';
 import { WIRE_COLORS } from './canvas/WireView';
 
 const SEVERITY_STYLE: Record<Fault['severity'], string> = {
@@ -243,18 +245,25 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
       )}
 
       <Section title="操作">
+        {comp.type === JUNCTION_TYPE && (
+          <p className="mb-2 text-[11px] leading-snug text-slate-500">拖动圆点周围可移动节点。删除节点时也会移除相连的导线。</p>
+        )}
         <div className="flex flex-wrap gap-2">
           {comp.damaged && def.latch && (
             <button type="button" onClick={() => s().repairComponent(comp.id)} className="btn-primary" data-testid="repair">
               <Icon name="wrench" size={14} /> {def.latch.restoreLabel}
             </button>
           )}
-          <button type="button" onClick={() => s().rotateComponent(comp.id, -90)} className="btn-secondary">
-            <Icon name="rotateCcw" size={14} /> 左转
-          </button>
-          <button type="button" onClick={() => s().rotateComponent(comp.id, 90)} className="btn-secondary">
-            <Icon name="rotate" size={14} /> 右转
-          </button>
+          {comp.type !== JUNCTION_TYPE && (
+            <>
+              <button type="button" onClick={() => s().rotateComponent(comp.id, -90)} className="btn-secondary">
+                <Icon name="rotateCcw" size={14} /> 左转
+              </button>
+              <button type="button" onClick={() => s().rotateComponent(comp.id, 90)} className="btn-secondary">
+                <Icon name="rotate" size={14} /> 右转
+              </button>
+            </>
+          )}
           <button type="button" onClick={() => s().removeComponent(comp.id)} className="btn-danger" data-testid="delete-component">
             <Icon name="trash" size={14} /> 删除
           </button>
@@ -307,8 +316,10 @@ function WirePanel({ wire }: { wire: Wire }) {
         </div>
       </Section>
       <Section title="操作">
-        <p className="mb-2 text-[11px] leading-snug text-slate-400">拖动方形控制点调整走线；双击导线添加折点，双击折点删除。</p>
+        <p className="mb-2 text-[11px] leading-snug text-slate-500">拖动蓝色端点可改接，也可选择下方按钮后点击新位置。双击导线或折点可添加或删除折点。</p>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => canvasApi.reconnect(wire.id, 'from')} className="btn-secondary">改接起点</button>
+          <button type="button" onClick={() => canvasApi.reconnect(wire.id, 'to')} className="btn-secondary">改接终点</button>
           <button type="button" onClick={() => s().setWirePoints(wire.id, [])} className="btn-secondary" disabled={!wire.points.length}>
             <Icon name="eraser" size={14} /> 拉直
           </button>

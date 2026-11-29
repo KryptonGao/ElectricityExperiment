@@ -36,6 +36,8 @@ export interface TerminalRef {
 }
 
 export type WireColor = 'red' | 'black' | 'blue' | 'yellow' | 'green';
+export type WireEnd = 'from' | 'to';
+export type WireAttachment = { kind: 'terminal'; ref: TerminalRef } | { kind: 'wire'; wireId: string; at: Point };
 
 export interface Wire {
   id: string;

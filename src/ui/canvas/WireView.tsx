@@ -45,9 +45,11 @@ interface Props {
   selected: boolean;
   current: number | undefined;
   showCurrent: boolean;
+  wiring: boolean;
+  reconnecting: boolean;
 }
 
-export const WireView = memo(function WireView({ wire, points, view, selected, current, showCurrent }: Props) {
+export const WireView = memo(function WireView({ wire, points, view, selected, current, showCurrent, wiring, reconnecting }: Props) {
   const realistic = view === 'realistic';
   const d = roundedPath(points, realistic ? 16 : 0);
   const reversed = roundedPath([...points].reverse(), realistic ? 16 : 0);
@@ -55,33 +57,34 @@ export const WireView = memo(function WireView({ wire, points, view, selected, c
   const dur = showCurrent && current !== undefined ? flowDuration(current) : null;
   const overheated = current !== undefined && Math.abs(current) > 5;
   return (
-    <g data-wire={wire.id} data-testid={`wire-${wire.id}`} style={{ cursor: 'pointer' }}>
-      <path d={d} stroke="transparent" strokeWidth={14} fill="none" />
-      {selected && <path d={d} stroke="#60a5fa" strokeOpacity={0.55} strokeWidth={realistic ? 12 : 8} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
-      {overheated && <path d={d} stroke="#ff5722" strokeOpacity={0.5} strokeWidth={14} fill="none" filter="url(#f-blur)" className="animate-pulse" />}
-      {realistic ? (
-        <>
-          <path d={d} stroke="#00000033" strokeWidth={6} fill="none" strokeLinecap="round" strokeLinejoin="round" transform="translate(1.5,3)" />
-          <path d={d} stroke={c.dark} strokeWidth={5.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <path d={d} stroke={c.main} strokeWidth={3.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <path d={d} stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1.2} fill="none" strokeLinecap="round" strokeLinejoin="round" transform="translate(-0.6,-0.9)" />
-        </>
-      ) : (
-        <path d={d} stroke={selected ? '#1d4ed8' : '#1f2937'} strokeWidth={2} fill="none" strokeLinejoin="miter" />
-      )}
-      {dur !== null && (
-        <path
-          d={current! >= 0 ? d : reversed}
-          className="current-flow"
-          stroke={realistic ? '#fffbe6' : '#f59e0b'}
-          strokeWidth={realistic ? 3 : 3.2}
-          strokeLinecap="round"
-          strokeDasharray="0.1 18"
-          fill="none"
-          pointerEvents="none"
-          style={{ animationDuration: `${dur}s`, filter: realistic ? 'drop-shadow(0 0 2px #ffd54f)' : undefined }}
-        />
-      )}
+    <g data-wire={wire.id} data-testid={`wire-${wire.id}`} opacity={reconnecting ? 0.3 : undefined} style={{ cursor: wiring ? 'crosshair' : 'pointer' }}>
+      <path d={d} stroke="transparent" strokeWidth={14} fill="none" vectorEffect="non-scaling-stroke" pointerEvents={reconnecting ? 'none' : 'stroke'} />
+      <g pointerEvents="none">
+        {selected && <path d={d} stroke="#60a5fa" strokeOpacity={0.55} strokeWidth={realistic ? 12 : 8} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+        {overheated && <path d={d} stroke="#ff5722" strokeOpacity={0.5} strokeWidth={14} fill="none" filter="url(#f-blur)" className="animate-pulse" />}
+        {realistic ? (
+          <>
+            <path d={d} stroke="#00000033" strokeWidth={6} fill="none" strokeLinecap="round" strokeLinejoin="round" transform="translate(1.5,3)" />
+            <path d={d} stroke={c.dark} strokeWidth={5.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={d} stroke={c.main} strokeWidth={3.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={d} stroke="#ffffff" strokeOpacity={0.35} strokeWidth={1.2} fill="none" strokeLinecap="round" strokeLinejoin="round" transform="translate(-0.6,-0.9)" />
+          </>
+        ) : (
+          <path d={d} stroke={selected ? '#1d4ed8' : '#1f2937'} strokeWidth={2} fill="none" strokeLinejoin="miter" />
+        )}
+        {dur !== null && (
+          <path
+            d={current! >= 0 ? d : reversed}
+            className="current-flow"
+            stroke={realistic ? '#fffbe6' : '#f59e0b'}
+            strokeWidth={realistic ? 3 : 3.2}
+            strokeLinecap="round"
+            strokeDasharray="0.1 18"
+            fill="none"
+            style={{ animationDuration: `${dur}s`, filter: realistic ? 'drop-shadow(0 0 2px #ffd54f)' : undefined }}
+          />
+        )}
+      </g>
     </g>
   );
 });
