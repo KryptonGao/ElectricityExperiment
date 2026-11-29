@@ -5,6 +5,10 @@
 
 ## 快速开始
 
+**macOS 一键启动**：安装 Node.js（建议 24 LTS，含 npm）后，在访达中双击项目根目录的 `start.command`。首次启动会自动安装依赖，服务就绪后会打开默认浏览器。使用期间请保留终端窗口，按 `Ctrl+C` 可停止服务。
+
+也可以在终端手动运行：
+
 ```bash
 npm install
 npm run dev          # http://localhost:5188
