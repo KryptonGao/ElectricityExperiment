@@ -10,6 +10,7 @@ import { lampRenderer } from './lamp';
 import { meterRenderer } from './meters';
 import { spdtRenderer, dpdtRenderer, resistanceBoxRenderer } from './changeover';
 import { ledRenderer, buzzerRenderer } from './indicators';
+import { oscilloscopeRenderer } from './oscilloscope';
 import type { ComponentRenderer } from './types';
 
 /**
@@ -39,6 +40,7 @@ registerRenderer('dpdt', dpdtRenderer);
 registerRenderer('resistanceBox', resistanceBoxRenderer);
 registerRenderer('led', ledRenderer);
 registerRenderer('buzzer', buzzerRenderer);
+registerRenderer('oscilloscope', oscilloscopeRenderer);
 
 /** Short spec text shown under a component on the canvas. */
 export function componentCaption(comp: ComponentInstance, analysis: ComponentAnalysis | undefined, showReadings: boolean): string {

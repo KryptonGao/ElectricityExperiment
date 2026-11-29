@@ -173,6 +173,7 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
   const def = getDefinition(comp.type)!;
   const sim = useSimulation();
   const a = sim.components[comp.id];
+  const hasRangePosts = comp.type === 'ammeter' || comp.type === 'voltmeter';
   const s = useEditor.getState;
   const [label, setLabel] = useState(comp.label ?? '');
   useEffect(() => setLabel(comp.label ?? ''), [comp.label]);
@@ -221,10 +222,10 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
         </Section>
       )}
 
-      {(def.category === 'meter' || def.paramSchema.length > 0) && (
+      {(hasRangePosts || def.paramSchema.length > 0) && (
         <Section title="参数">
           <div className="space-y-3">
-            {def.category === 'meter' && <MeterRange comp={comp} state={a?.state as MeterState | undefined} />}
+            {hasRangePosts && <MeterRange comp={comp} state={a?.state as MeterState | undefined} />}
             {def.paramSchema.map((p) => (
               <ParamEditor key={p.key} comp={comp} schema={p} />
             ))}
