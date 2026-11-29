@@ -21,8 +21,8 @@ function Preview({ def }: { def: ComponentDefinition<any> }) {
   const pad = 14;
   const comp = { id: 'preview', type: def.type, x: 0, y: 0, rotation: 0 as const, params: { ...def.defaultParams } };
   return (
-    <svg viewBox={`${-w / 2 - pad} ${-h / 2 - pad} ${w + pad * 2} ${h + pad * 2}`} className="h-full w-full" style={{ pointerEvents: 'none' }}>
-      <Body comp={comp} state={undefined} />
+    <svg viewBox={`${-w / 2 - pad} ${-h / 2 - pad} ${w + pad * 2} ${h + pad * 2}`} aria-hidden="true" className="h-full w-full" style={{ pointerEvents: 'none' }}>
+      <Body comp={comp} state={undefined} view={view} />
       {def.terminals.map((t) =>
         view === 'realistic' ? (
           <circle

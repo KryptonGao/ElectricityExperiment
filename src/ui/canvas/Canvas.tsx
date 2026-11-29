@@ -334,8 +334,16 @@ export function Canvas() {
         api().commitTransaction();
         if (!d.moved && d.action) {
           const comp = api().doc.components.find((c) => c.id === d.id);
-          if (comp && d.action === 'toggle') api().setParam(d.id, 'closed', !comp.params.closed);
-          if (comp && d.action === 'toggle-power') api().setParam(d.id, 'on', comp.params.on === false);
+          if (!comp) break;
+          if (d.action.startsWith('cycle:')) {
+            const key = d.action.slice('cycle:'.length);
+            const schema = getDefinition(comp.type)?.paramSchema.find((param) => param.key === key);
+            if (schema?.kind === 'select' && schema.options.length) {
+              const index = schema.options.findIndex((option) => option.value === comp.params[key]);
+              api().setParam(d.id, key, schema.options[(index + 1) % schema.options.length].value);
+            }
+          } else if (d.action === 'toggle') api().setParam(d.id, 'closed', !comp.params.closed);
+          else if (d.action === 'toggle-power') api().setParam(d.id, 'on', comp.params.on === false);
         }
         break;
       }

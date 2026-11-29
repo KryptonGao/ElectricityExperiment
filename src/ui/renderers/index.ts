@@ -1,11 +1,13 @@
 import type { ComponentInstance } from '../../circuit/types';
 import type { ComponentAnalysis } from '../../circuit/definition';
 import type { MeterState } from '../../circuit/components/meters';
+import { boxResistance, throwPosition } from '../../circuit/components/changeover';
 import { formatMeter } from '../format';
 import { batteryRenderer, supplyRenderer } from './sources';
 import { resistorRenderer, rheostatRenderer, switchRenderer } from './passive';
 import { lampRenderer } from './lamp';
 import { meterRenderer } from './meters';
+import { spdtRenderer, dpdtRenderer, resistanceBoxRenderer } from './changeover';
 import type { ComponentRenderer } from './types';
 
 /**
@@ -30,6 +32,9 @@ registerRenderer('rheostat', rheostatRenderer);
 registerRenderer('lamp', lampRenderer);
 registerRenderer('ammeter', meterRenderer);
 registerRenderer('voltmeter', meterRenderer);
+registerRenderer('spdt', spdtRenderer);
+registerRenderer('dpdt', dpdtRenderer);
+registerRenderer('resistanceBox', resistanceBoxRenderer);
 
 /** Short spec text shown under a component on the canvas. */
 export function componentCaption(comp: ComponentInstance, analysis: ComponentAnalysis | undefined, showReadings: boolean): string {
@@ -48,6 +53,11 @@ export function componentCaption(comp: ComponentInstance, analysis: ComponentAna
       return `${label}  ${p.ratedVoltage} V ${p.ratedPower} W`;
     case 'switch':
       return `${label}  ${p.closed ? '闭合' : '断开'}`;
+    case 'spdt':
+    case 'dpdt':
+      return `${label}  ${throwPosition(comp)} 档`;
+    case 'resistanceBox':
+      return `${label}  ${boxResistance(comp)} Ω`;
     case 'ammeter':
     case 'voltmeter': {
       const s = analysis?.state as MeterState | undefined;

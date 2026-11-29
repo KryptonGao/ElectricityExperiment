@@ -46,7 +46,7 @@ export const ComponentBody = memo(function ComponentBody({ comp, analysis, view,
           pointerEvents="none"
         />
       )}
-      <Body comp={comp} state={analysis?.state} />
+      <Body comp={comp} state={analysis?.state} view={view} />
       {selected && (
         <rect
           x={-w / 2 - 5}
