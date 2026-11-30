@@ -72,7 +72,7 @@ export function addWire(
   return { doc: { ...doc, wires: [...doc.wires, w] }, id: w.id };
 }
 
-function locateWireSplit(doc: CircuitDoc, wireId: string, at: Point) {
+export function locateWireSplit(doc: CircuitDoc, wireId: string, at: Point) {
   const wire = doc.wires.find((item) => item.id === wireId);
   if (!wire) return null;
   const polyline = wirePolyline(doc, wire);
@@ -120,8 +120,13 @@ export function joinWiresAt(doc: CircuitDoc, firstId: string, secondId: string, 
   return splitAt(split.doc, second, true, split.node);
 }
 
-function resolveAttachment(doc: CircuitDoc, attachment: WireAttachment): { doc: CircuitDoc; node: TerminalRef } | null {
+export function resolveAttachment(doc: CircuitDoc, attachment: WireAttachment): { doc: CircuitDoc; node: TerminalRef } | null {
   if (attachment.kind === 'terminal') return terminalRefPosition(doc, attachment.ref) ? { doc, node: attachment.ref } : null;
+  if (attachment.kind === 'point') {
+    // A free end: an automatic node that lives as long as at least one wire uses it.
+    const junction = createComponent(doc, JUNCTION_TYPE, attachment.at.x, attachment.at.y, { automatic: true });
+    return { doc: { ...doc, components: [...doc.components, junction] }, node: { componentId: junction.id, terminalId: JUNCTION_TERMINAL } };
+  }
   const location = locateWireSplit(doc, attachment.wireId, attachment.at);
   return location ? splitAt(doc, location, true) : null;
 }
@@ -149,7 +154,7 @@ export function reconnectWireEnd(doc: CircuitDoc, wireId: string, end: WireEnd, 
   return { doc: pruneAutomaticJunctions({ ...target.doc, wires }, [wire[end].componentId]), id: wireId };
 }
 
-function mergeAtJunction(doc: CircuitDoc, first: Wire, second: Wire, junctionId: string, position: Point): Wire | null {
+export function mergeAtJunction(doc: CircuitDoc, first: Wire, second: Wire, junctionId: string, position: Point): Wire | null {
   const [head, tail] = first.to.componentId === junctionId ? [first, second] : [second, first];
   const reverseHead = head.from.componentId === junctionId;
   const reverseTail = tail.to.componentId === junctionId;
@@ -165,24 +170,29 @@ function mergeAtJunction(doc: CircuitDoc, first: Wire, second: Wire, junctionId:
   return { ...first, from, to, points: [...before, ...bend, ...after] };
 }
 
-function pruneAutomaticJunctions(doc: CircuitDoc, affected: string[]): CircuitDoc {
+/**
+ * Tidies automatic nodes after an edit:
+ * - no wire left → the node is removed;
+ * - two wires → they are merged back into one wire through a bend (when that is possible);
+ * - one wire → the node stays as a dangling end, so user-drawn loose wires are never deleted;
+ * - three or more → it is a real branch node and stays.
+ * Nodes placed by the user (automatic = false) are never touched.
+ */
+export function pruneAutomaticJunctions(doc: CircuitDoc, affected: Iterable<string>): CircuitDoc {
   let next = doc;
-  const pending = new Set(affected);
-  for (const id of pending) {
-    pending.delete(id);
+  for (const id of new Set(affected)) {
     const junction = next.components.find((comp) => comp.id === id);
     if (junction?.type !== JUNCTION_TYPE || junction.params.automatic !== true) continue;
     const attached = next.wires.filter((wire) => wire.from.componentId === id || wire.to.componentId === id);
-    if (attached.length >= 3) continue;
-    const merged = attached.length === 2 ? mergeAtJunction(next, attached[0], attached[1], id, junction) : null;
-    const wires = next.wires.flatMap((wire) => !attached.includes(wire) ? [wire] : merged?.id === wire.id ? [merged] : []);
-    next = { ...next, wires, components: next.components.filter((comp) => comp.id !== id) };
-    if (!merged) {
-      for (const wire of attached) {
-        if (wire.from.componentId !== id) pending.add(wire.from.componentId);
-        if (wire.to.componentId !== id) pending.add(wire.to.componentId);
-      }
+    if (attached.length === 1 || attached.length >= 3) continue;
+    if (attached.length === 0) {
+      next = { ...next, components: next.components.filter((comp) => comp.id !== id) };
+      continue;
     }
+    const merged = mergeAtJunction(next, attached[0], attached[1], id, junction);
+    if (!merged) continue;
+    const wires = next.wires.flatMap((wire) => (!attached.includes(wire) ? [wire] : merged.id === wire.id ? [merged] : []));
+    next = { ...next, wires, components: next.components.filter((comp) => comp.id !== id) };
   }
   return next;
 }

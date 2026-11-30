@@ -37,7 +37,14 @@ export interface TerminalRef {
 
 export type WireColor = 'red' | 'black' | 'blue' | 'yellow' | 'green';
 export type WireEnd = 'from' | 'to';
-export type WireAttachment = { kind: 'terminal'; ref: TerminalRef } | { kind: 'wire'; wireId: string; at: Point };
+/**
+ * Where a wire end lands: an existing terminal or node, a point on an existing wire (a branch node is
+ * created there), or a free point on the bench (a dangling end node is created there).
+ */
+export type WireAttachment =
+  | { kind: 'terminal'; ref: TerminalRef }
+  | { kind: 'wire'; wireId: string; at: Point }
+  | { kind: 'point'; at: Point };
 
 export interface Wire {
   id: string;

@@ -172,7 +172,7 @@ describe('editor store', () => {
     ]);
   });
 
-  it('prunes a dangling automatic node and merges the next node after removing a component', () => {
+  it('keeps a branch as a dangling wire after removing a component, then merges once it is deleted', () => {
     const editor = useEditor.getState();
     const removed = editor.addComponent('resistor', 0, 0);
     const left = { componentId: editor.addComponent('resistor', -240, 120), terminalId: 'b' };
@@ -185,8 +185,15 @@ describe('editor store', () => {
     expect(branched.wires).toHaveLength(5);
 
     editor.removeComponent(removed);
+    const kept = useEditor.getState().doc;
+    // the user-drawn branch survives with a loose end; the trunk keeps its branch node
+    expect(kept.components.filter((comp) => comp.type === JUNCTION_TYPE)).toHaveLength(2);
+    expect(kept.wires).toHaveLength(3);
+    const branch = kept.wires.find((wire) => wire.from.componentId !== left.componentId && wire.to.componentId !== right.componentId)!;
+    editor.removeWire(branch.id);
     expect(useEditor.getState().doc.components).toHaveLength(2);
     expect(useEditor.getState().doc.wires).toEqual([originalTrunk]);
+    editor.undo();
     editor.undo();
     expect(useEditor.getState().doc).toBe(branched);
   });

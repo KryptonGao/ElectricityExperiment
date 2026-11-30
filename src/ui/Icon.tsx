@@ -27,6 +27,21 @@ const PATHS: Record<string, string> = {
   eraser: 'M7 21h10M5 15l9-9 5 5-9 9H7z',
   volume: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
   volumeOff: 'M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6',
+  pointer: 'M4 3l7 17 2.5-7.5L21 10z',
+  wire: 'M3 18h5a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3h7M3 18a1.5 1.5 0 1 0 0 .01M21 6a1.5 1.5 0 1 0 0 .01',
+  magnet: 'M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3zM6 7h4M14 7h4',
+  sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
+  orthogonal: 'M4 20V10h10V4h6',
+  straight: 'M4 20 20 4',
+  polyline: 'M3 18l5-8 5 5 8-11',
+  terminalPost: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 7h.01M9 11v5h6v-5M6 20h12M12 16v4',
+  node: 'M3 12h6M15 12h6M12 15v6M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  wireSnap: 'M3 16h18M12 4v7M9 8l3 3 3-3',
+  angle: 'M4 20h16M4 20 15 9M11 20a7 7 0 0 0-2.1-5',
+  guide: 'M12 2v2M12 7v2M12 12v2M12 17v2M12 22v0M4 5h5v5H4zM15 14h5v5h-5zM9 7.5h1.5M13.5 16.5H15',
+  ruler: 'M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',
+  parallel: 'M4 15 15 4M9 20 20 9',
+  grip: 'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
 };
 
 export function Icon({ name, size = 16, className = '' }: { name: keyof typeof PATHS | string; size?: number; className?: string }) {

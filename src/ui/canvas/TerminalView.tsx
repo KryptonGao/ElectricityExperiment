@@ -13,7 +13,19 @@ interface Props {
   wireCount: number;
   highlighted: boolean;
   junction: boolean;
+  /** Loose end of a wire (an automatic node with a single wire). */
+  dangling?: boolean;
   wireEnd?: WireEnd;
+}
+
+/** A loose wire end: hollow ring, so it never reads as a connection. */
+export function DanglingMark({ view }: { view: ViewMode }) {
+  return (
+    <g pointerEvents="none" data-dangling="">
+      <circle r={view === 'realistic' ? 5 : 4} fill="#fff" stroke={view === 'realistic' ? '#475569' : '#1f2937'} strokeWidth={1.6} />
+      <circle r={1.4} fill={view === 'realistic' ? '#f97316' : '#1f2937'} />
+    </g>
+  );
 }
 
 export function JunctionMark({ view }: { view: ViewMode }) {
@@ -27,15 +39,15 @@ export function JunctionMark({ view }: { view: ViewMode }) {
   );
 }
 
-export const TerminalView = memo(function TerminalView({ componentId, def, pos, inward, view, wireCount, highlighted, junction, wireEnd }: Props) {
+export const TerminalView = memo(function TerminalView({ componentId, def, pos, inward, view, wireCount, highlighted, junction, dangling, wireEnd }: Props) {
   const key = `${componentId}:${def.id}`;
   const labelPos = { x: pos.x + inward.x * 17, y: pos.y + inward.y * 17 + 3.5 };
   const fill = def.polarity === 'positive' ? 'url(#g-post-red)' : def.polarity === 'negative' ? 'url(#g-post-black)' : 'url(#g-post-brass)';
   return (
     <g data-terminal={key} data-wire-end={wireEnd} data-testid={`terminal-${key}`} style={{ cursor: wireEnd ? 'grab' : 'crosshair' }}>
-      {wireEnd ? <title>{wireEnd === 'from' ? '拖动改接起点' : '拖动改接终点'}</title> : junction && <title>接线节点</title>}
+      {wireEnd ? <title>{wireEnd === 'from' ? '拖动改接起点' : '拖动改接终点'}</title> : junction && <title>{dangling ? '悬空端点：可继续延伸，或拖到接线柱上接通' : '接线节点'}</title>}
       {junction ? (
-        <g transform={`translate(${pos.x},${pos.y})`}><JunctionMark view={view} /></g>
+        <g transform={`translate(${pos.x},${pos.y})`}>{dangling ? <DanglingMark view={view} /> : <JunctionMark view={view} />}</g>
       ) : view === 'realistic' ? (
         <g filter="url(#f-soft)">
           <circle cx={pos.x} cy={pos.y} r={8} fill={fill} stroke="#00000055" strokeWidth={0.6} />

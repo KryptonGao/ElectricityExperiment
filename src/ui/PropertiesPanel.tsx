@@ -13,6 +13,7 @@ import { formatProbe, formatReading } from './format';
 import { Icon } from './Icon';
 import { canvasApi } from './canvas/Canvas';
 import { WIRE_COLORS } from './canvas/WireView';
+import { isDanglingEnd, wiresAt } from '../store/wireOps';
 
 const SEVERITY_STYLE: Record<Fault['severity'], string> = {
   danger: 'border-red-200 bg-red-50 text-red-800',
@@ -245,9 +246,7 @@ function ComponentPanel({ comp }: { comp: ComponentInstance }) {
       )}
 
       <Section title="操作">
-        {comp.type === JUNCTION_TYPE && (
-          <p className="mb-2 text-[11px] leading-snug text-slate-500">拖动圆点周围可移动节点。删除节点时也会移除相连的导线。</p>
-        )}
+        {comp.type === JUNCTION_TYPE && <JunctionActions comp={comp} />}
         <div className="flex flex-wrap gap-2">
           {comp.damaged && def.latch && (
             <button type="button" onClick={() => s().repairComponent(comp.id)} className="btn-primary" data-testid="repair">
@@ -281,6 +280,7 @@ function WirePanel({ wire }: { wire: Wire }) {
   const shorted = sim.faults.some((fault) => fault.code === 'source-short');
   const name = (ref: Wire['from']) => {
     const c = doc.components.find((c) => c.id === ref.componentId);
+    if (c && isDanglingEnd(doc, c.id)) return '悬空端';
     const t = c && getDefinition(c.type)?.terminals.find((t) => t.id === ref.terminalId);
     return `${c?.label ?? '?'}${t?.label ? `「${t.label}」` : ''}`;
   };
@@ -316,18 +316,50 @@ function WirePanel({ wire }: { wire: Wire }) {
         </div>
       </Section>
       <Section title="操作">
-        <p className="mb-2 text-[11px] leading-snug text-slate-500">拖动蓝色端点可改接，也可选择下方按钮后点击新位置。双击导线或折点可添加或删除折点。</p>
+        <p className="mb-2 text-[11px] leading-snug text-slate-500">拖动蓝色端点可改接，也可选择下方按钮后点击新位置。拖动已选中的导线可整段移动；双击导线或折点可添加或删除折点。调整形状不会改变电气连接。</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => canvasApi.reconnect(wire.id, 'from')} className="btn-secondary">改接起点</button>
           <button type="button" onClick={() => canvasApi.reconnect(wire.id, 'to')} className="btn-secondary">改接终点</button>
-          <button type="button" onClick={() => s().setWirePoints(wire.id, [])} className="btn-secondary" disabled={!wire.points.length}>
+          <button type="button" onClick={() => s().setWirePoints(wire.id, [])} className="btn-secondary" disabled={!wire.points.length} data-testid="wire-straighten">
             <Icon name="eraser" size={14} /> 拉直
+          </button>
+          <button type="button" onClick={() => s().orthogonalizeWire(wire.id)} className="btn-secondary" data-testid="wire-orthogonalize">
+            <Icon name="orthogonal" size={14} /> 正交化
+          </button>
+          <button type="button" onClick={() => s().simplifyWire(wire.id)} className="btn-secondary" disabled={!wire.points.length} data-testid="wire-simplify">
+            清理折点
+          </button>
+          <button type="button" onClick={() => s().splitWire(wire.id)} className="btn-secondary" data-testid="wire-split">
+            在中点拆分
           </button>
           <button type="button" onClick={() => s().removeWire(wire.id)} className="btn-danger" data-testid="delete-wire">
             <Icon name="trash" size={14} /> 删除导线
           </button>
         </div>
       </Section>
+    </>
+  );
+}
+
+function JunctionActions({ comp }: { comp: ComponentInstance }) {
+  const doc = useEditor((s) => s.doc);
+  const s = useEditor.getState;
+  const count = wiresAt(doc, comp.id).length;
+  const dangling = isDanglingEnd(doc, comp.id);
+  return (
+    <>
+      <p className="mb-2 text-[11px] leading-snug text-slate-500">
+        {dangling
+          ? '这是导线的悬空端点：用导线工具单击它可继续延伸；拖动它可延长或缩短导线，放到接线柱、节点或导线上即可接通。'
+          : '拖动圆点周围可移动节点，相连导线会一起调整。删除节点时也会移除相连的导线。'}
+      </p>
+      {!dangling && (count === 2 || (count >= 4 && count % 2 === 0)) && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          <button type="button" onClick={() => s().dissolveJunction(comp.id)} className="btn-secondary" data-testid="junction-dissolve">
+            {count === 2 ? '合并为一根导线' : '断开交叉连接'}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -385,7 +417,12 @@ function OverviewPanel() {
             ['Delete', '删除所选'],
             ['Ctrl+Z / Ctrl+Shift+Z', '撤销 / 重做'],
             ['Ctrl+S', '保存存档'],
-            ['Esc / 右键', '取消接线'],
+            ['W / V', '导线工具 / 选择工具'],
+            ['单击 … 右键', '连续绘制导线 / 结束'],
+            ['M · F', '切换绘制模式 · 正交先横后竖'],
+            ['按住 Alt', '临时禁用吸附'],
+            ['Shift+单击交叉处', '接通 / 断开交叉'],
+            ['Esc', '取消接线并退出导线工具'],
           ].map(([k, v]) => (
             <li key={k} className="flex justify-between gap-2">
               <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">{k}</kbd>

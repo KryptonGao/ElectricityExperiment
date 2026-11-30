@@ -131,7 +131,8 @@ test('finishes a wire on an existing wire to make a conducting branch', async ({
 
   await terminal(page, `${branchLoad}:a`).click();
   await page.mouse.click(center.x + 3, center.y - 130);
-  await expect(junction).toHaveAttribute('transform', /translate\(3,-140\)/);
+  // the branch point snaps onto the wire and, along it, onto the grid
+  await expect(junction).toHaveAttribute('transform', /translate\(0,-140\)/);
   await expect(wires).toHaveCount(4);
   await page.getByTestId('undo').click();
   await expect(junction).toHaveCount(0);
@@ -220,7 +221,7 @@ test('reattaches a selected wire endpoint and merges the old trunk in one undo s
   await expect(page.getByTestId('junction-preview')).toHaveAttribute('cy', '-140');
   await expect(junction).toHaveCount(0);
   await page.mouse.up();
-  await expect(junction).toHaveAttribute('transform', /translate\(25,-140\)/);
+  await expect(junction).toHaveAttribute('transform', /translate\(20,-140\)/);
   await expect(wires).toHaveCount(3);
   const automatic = await componentId(page, 'J1');
   await expect(wireEnd).toHaveAttribute('data-terminal', `${automatic}:node`);

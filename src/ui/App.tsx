@@ -15,6 +15,7 @@ import { useToasts } from './toasts';
 import { Icon } from './Icon';
 import { BuzzerAudio } from './BuzzerAudio';
 import { EnergyMeterClock, snapshotEnergyReadings } from './EnergyMeters';
+import { WireToolbar } from './WireToolbar';
 
 function useShortcuts(openArchive: () => void) {
   useEffect(() => {
@@ -174,9 +175,12 @@ function Toasts() {
 }
 
 function WiringHint() {
+  const tool = useEditor((s) => s.tool);
   return (
-    <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-white/85 px-3 py-1.5 text-[11px] text-slate-500 shadow-sm ring-1 ring-slate-200 backdrop-blur">
-      滚轮缩放 · 双击导线加折点 · Shift+单击连接交叉处
+    <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-white/85 px-3 py-1.5 text-[11px] text-slate-500 shadow-sm ring-1 ring-slate-200 backdrop-blur" data-testid="wiring-hint">
+      {tool === 'wire'
+        ? '单击确定起点，继续单击逐段绘制 · 右键结束 · Esc 退出 · M 切换模式 · 按住 Alt 不吸附'
+        : '滚轮缩放 · W 导线工具 · 双击导线加折点 · Shift+单击接通 / 断开交叉'}
     </div>
   );
 }
@@ -198,6 +202,7 @@ export function App() {
           <Library />
           <main className="relative min-w-0 flex-1 overflow-hidden">
             <Canvas />
+            <WireToolbar />
             <CanvasOverlay />
             <WiringHint />
           </main>

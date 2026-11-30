@@ -1,9 +1,43 @@
 import { create } from 'zustand';
 import { emptyDoc, type CircuitDoc, type ParamValue, type Point, type TerminalRef, type WireAttachment, type WireColor, type WireEnd } from '../circuit/types';
 import * as ops from './docOps';
+import * as wireOps from './wireOps';
+import { DEFAULT_SNAP_SETTINGS, type SnapSettings } from '../ui/canvas/snapEngine';
 
 export type Selection = { kind: 'component'; id: string } | { kind: 'wire'; id: string } | null;
 export type ViewMode = 'realistic' | 'schematic';
+export type EditorTool = 'select' | 'wire';
+/** straight: one straight leg per click; orthogonal: horizontal + vertical legs; free: any angle, no direction locks. */
+export type WireDrawMode = 'straight' | 'orthogonal' | 'free';
+export const WIRE_DRAW_MODES: WireDrawMode[] = ['straight', 'orthogonal', 'free'];
+
+const SNAP_STORAGE_KEY = 'electricity-lab:snap-settings';
+
+function loadSnapSettings(): SnapSettings {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(SNAP_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SNAP_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<SnapSettings>;
+    const clean = { ...DEFAULT_SNAP_SETTINGS };
+    for (const key of Object.keys(clean) as (keyof SnapSettings)[]) {
+      if (typeof parsed[key] === typeof clean[key]) (clean as Record<string, unknown>)[key] = parsed[key];
+    }
+    clean.threshold = Math.min(40, Math.max(4, clean.threshold));
+    clean.lengthStep = Math.min(200, Math.max(5, clean.lengthStep));
+    clean.angleStep = [15, 30, 45, 90].includes(clean.angleStep) ? clean.angleStep : 45;
+    return clean;
+  } catch {
+    return { ...DEFAULT_SNAP_SETTINGS };
+  }
+}
+
+function storeSnapSettings(settings: SnapSettings) {
+  try {
+    localStorage.setItem(SNAP_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    /* storage unavailable: settings stay for this session */
+  }
+}
 
 export interface Viewport {
   /** screen = world · zoom + offset */
@@ -20,6 +54,11 @@ interface HistoryOpt {
   history?: boolean;
 }
 
+interface MoveOpt extends HistoryOpt {
+  /** Re-route attached wires to keep their style (default true). Loose-end drags just stretch. */
+  reroute?: boolean;
+}
+
 export interface EditorState {
   doc: CircuitDoc;
   experimentSession: number;
@@ -29,7 +68,13 @@ export interface EditorState {
   txnBase: CircuitDoc | null;
   selection: Selection;
   view: ViewMode;
+  /** Grid snapping (mirrors snapSettings.grid; kept for the toolbar's grid button). */
   snap: boolean;
+  snapSettings: SnapSettings;
+  tool: EditorTool;
+  wireMode: WireDrawMode;
+  /** Colour for newly drawn wires; 'auto' follows the terminal polarity / the wire being extended. */
+  drawColor: WireColor | 'auto';
   showCurrent: boolean;
   showLabels: boolean;
   buzzerMuted: boolean;
@@ -46,7 +91,7 @@ export interface EditorState {
 
   // document
   addComponent(type: string, x: number, y: number): string;
-  moveComponent(id: string, x: number, y: number, opt?: HistoryOpt): void;
+  moveComponent(id: string, x: number, y: number, opt?: MoveOpt): void;
   rotateComponent(id: string, delta?: 90 | -90): void;
   removeSelection(): void;
   removeComponent(id: string): void;
@@ -64,6 +109,14 @@ export interface EditorState {
   setWirePoints(id: string, points: Point[], opt?: HistoryOpt): void;
   setWireColor(id: string, color: WireColor): void;
   switchMeterRange(componentId: string, from: string, to: string): void;
+  /** Commits one drawn segment; returns where to continue drawing from. */
+  drawWireSegment(from: WireAttachment, to: WireAttachment, points?: Point[]): { wireId: string | null; next: WireAttachment | null };
+  translateWire(id: string, delta: Point): void;
+  attachDanglingEnd(nodeId: string, attachment: WireAttachment): string | null;
+  dissolveJunction(id: string): void;
+  orthogonalizeWire(id: string): void;
+  simplifyWire(id: string): void;
+  splitWire(id: string): void;
 
   // session
   loadDoc(doc: CircuitDoc, experiment: { id: string | null; name: string }): void;
@@ -75,6 +128,10 @@ export interface EditorState {
   select(sel: Selection): void;
   setView(v: ViewMode): void;
   toggleSnap(): void;
+  setSnapSettings(patch: Partial<SnapSettings>): void;
+  setTool(tool: EditorTool): void;
+  setWireMode(mode: WireDrawMode): void;
+  setDrawColor(color: WireColor | 'auto'): void;
   toggleCurrent(): void;
   toggleLabels(): void;
   toggleProbes(): void;
@@ -112,6 +169,8 @@ export const useEditor = create<EditorState>((set, get) => {
     set({ selection: { kind: 'component', id: node.componentId } });
   };
 
+  const initialSnap = loadSnapSettings();
+
   return {
     doc: emptyDoc(),
     experimentSession: 0,
@@ -120,7 +179,11 @@ export const useEditor = create<EditorState>((set, get) => {
     txnBase: null,
     selection: null,
     view: 'realistic',
-    snap: true,
+    snap: initialSnap.grid,
+    snapSettings: initialSnap,
+    tool: 'select',
+    wireMode: 'straight',
+    drawColor: 'auto',
     showCurrent: true,
     showLabels: true,
     showProbes: true,
@@ -173,10 +236,15 @@ export const useEditor = create<EditorState>((set, get) => {
       return id;
     },
     moveComponent(id, x, y, opt) {
-      apply((d) => ops.moveComponent(d, id, x, y), opt);
+      apply((d) => {
+        const moved = ops.moveComponent(d, id, x, y);
+        if (moved === d || opt?.reroute === false) return moved;
+        // rebuild attached routes from the drag start so long drags never accumulate drift
+        return wireOps.rerouteMovedWires(get().txnBase ?? d, moved, [id]);
+      }, opt);
     },
     rotateComponent(id, delta = 90) {
-      apply((d) => ops.rotateComponent(d, id, delta));
+      apply((d) => wireOps.rerouteMovedWires(d, ops.rotateComponent(d, id, delta), [id]));
     },
     removeSelection() {
       const sel = get().selection;
@@ -238,6 +306,35 @@ export const useEditor = create<EditorState>((set, get) => {
     switchMeterRange(componentId, from, to) {
       apply((d) => ops.moveWireEnds(d, componentId, from, to));
     },
+    drawWireSegment(from, to, points = []) {
+      const color = get().drawColor;
+      const result = wireOps.drawWireSegment(get().doc, from, to, points, color === 'auto' ? undefined : color);
+      if (!result.wireId) return { wireId: null, next: null };
+      apply(() => result.doc);
+      set({ selection: null });
+      return { wireId: result.wireId, next: result.next };
+    },
+    translateWire(id, delta) {
+      const base = get().txnBase ?? get().doc;
+      apply(() => (base.wires.some((w) => w.id === id) ? wireOps.translateWire(base, id, delta) : get().doc));
+    },
+    attachDanglingEnd(nodeId, attachment) {
+      return applyWire((doc) => wireOps.attachDanglingEnd(doc, nodeId, attachment));
+    },
+    dissolveJunction(id) {
+      apply((d) => wireOps.dissolveJunction(d, id));
+      if (!validSelection(get())) set({ selection: null });
+    },
+    orthogonalizeWire(id) {
+      apply((d) => wireOps.orthogonalizeWire(d, id));
+    },
+    simplifyWire(id) {
+      apply((d) => wireOps.simplifyWire(d, id));
+    },
+    splitWire(id) {
+      const at = wireOps.splitWireMiddle(get().doc, id);
+      if (at) get().insertJunction(id, at);
+    },
 
     loadDoc(doc, experiment) {
       set({
@@ -267,7 +364,21 @@ export const useEditor = create<EditorState>((set, get) => {
       set({ view });
     },
     toggleSnap() {
-      set({ snap: !get().snap });
+      get().setSnapSettings({ grid: !get().snapSettings.grid });
+    },
+    setSnapSettings(patch) {
+      const snapSettings = { ...get().snapSettings, ...patch };
+      storeSnapSettings(snapSettings);
+      set({ snapSettings, snap: snapSettings.grid });
+    },
+    setTool(tool) {
+      if (tool !== get().tool) set({ tool });
+    },
+    setWireMode(wireMode) {
+      set({ wireMode });
+    },
+    setDrawColor(drawColor) {
+      set({ drawColor });
     },
     toggleCurrent() {
       set({ showCurrent: !get().showCurrent });
