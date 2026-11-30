@@ -41,6 +41,8 @@ const PATHS: Record<string, string> = {
   guide: 'M12 2v2M12 7v2M12 12v2M12 17v2M12 22v0M4 5h5v5H4zM15 14h5v5h-5zM9 7.5h1.5M13.5 16.5H15',
   ruler: 'M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2',
   parallel: 'M4 15 15 4M9 20 20 9',
+  panelLeft: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 4v16M5.5 8h1.5M5.5 11h1.5',
+  panelRight: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4v16M17 8h1.5M17 11h1.5',
   grip: 'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
 };
 

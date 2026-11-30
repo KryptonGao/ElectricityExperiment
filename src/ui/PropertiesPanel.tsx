@@ -14,6 +14,7 @@ import { Icon } from './Icon';
 import { canvasApi } from './canvas/Canvas';
 import { WIRE_COLORS } from './canvas/WireView';
 import { isDanglingEnd, wiresAt } from '../store/wireOps';
+import { GLASS_PANEL, PROPERTIES_WIDTH, panelMotion } from './layout';
 
 const SEVERITY_STYLE: Record<Fault['severity'], string> = {
   danger: 'border-red-200 bg-red-50 text-red-800',
@@ -478,13 +479,21 @@ function ProbeTable() {
 }
 
 export function PropertiesPanel() {
+  const open = useEditor((s) => s.panels.properties);
   const selection = useEditor((s) => s.selection);
   const doc = useEditor((s) => s.doc);
   const instructions = TEMPLATES.find((template) => template.id === doc.templateId)?.instructions;
   const comp = selection?.kind === 'component' ? doc.components.find((c) => c.id === selection.id) : undefined;
   const wire = selection?.kind === 'wire' ? doc.wires.find((w) => w.id === selection.id) : undefined;
   return (
-    <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white/90 backdrop-blur" data-testid="properties">
+    <aside
+      className={`${GLASS_PANEL} right-3 overflow-y-auto ${panelMotion('right', open)}`}
+      style={{ width: PROPERTIES_WIDTH }}
+      inert={!open}
+      aria-hidden={!open}
+      data-testid="properties"
+      data-open={open}
+    >
       {instructions && (
         <details open className="shrink-0 border-b border-blue-100 bg-blue-50/60">
           <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-semibold text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600">实验操作说明</summary>

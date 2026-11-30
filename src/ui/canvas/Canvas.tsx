@@ -13,6 +13,7 @@ import { ComponentBody } from './ComponentView';
 import { TerminalView } from './TerminalView';
 import { WIRE_COLORS, WireView, roundedPath } from './WireView';
 import { ProbeTag } from './ProbeTag';
+import { visibleCanvasRect } from '../layout';
 import { findWireCrossing, wiringHit, type WirePath, type WireSnap } from './wireSnapping';
 import { computeSnap, SNAP_AID_LABEL, type SnapRequest, type SnapResult, type SnapScene } from './snapEngine';
 
@@ -135,7 +136,8 @@ export function Canvas() {
       const r = svgRef.current?.getBoundingClientRect();
       const vp = api().viewport;
       if (!r) return { x: 0, y: 0 };
-      return { x: (r.width / 2 - vp.x) / vp.zoom, y: (r.height / 2 - vp.y) / vp.zoom };
+      const v = visibleCanvasRect(r.width, r.height, api().panels);
+      return { x: (v.x + v.width / 2 - vp.x) / vp.zoom, y: (v.y + v.height / 2 - vp.y) / vp.zoom };
     };
     canvasApi.reconnect = (wireId, end) => {
       const current = api().doc;
@@ -149,8 +151,12 @@ export function Canvas() {
       const r = svgRef.current?.getBoundingClientRect();
       const d = api().doc;
       if (!r) return;
+      // Fit into the part of the canvas the floating side panels leave visible.
+      const v = visibleCanvasRect(r.width, r.height, api().panels);
+      const cx = v.x + v.width / 2;
+      const cy = v.y + v.height / 2;
       if (!d.components.length) {
-        api().setViewport({ x: r.width / 2, y: r.height / 2, zoom: 1 });
+        api().setViewport({ x: cx, y: cy, zoom: 1 });
         return;
       }
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -163,8 +169,8 @@ export function Canvas() {
         x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
       }
       const pad = 60;
-      const zoom = Math.min(1.4, Math.max(MIN_ZOOM, Math.min((r.width - pad * 2) / (x1 - x0 || 1), (r.height - pad * 2) / (y1 - y0 || 1))));
-      api().setViewport({ zoom, x: r.width / 2 - ((x0 + x1) / 2) * zoom, y: r.height / 2 - ((y0 + y1) / 2) * zoom });
+      const zoom = Math.min(1.4, Math.max(MIN_ZOOM, Math.min((v.width - pad * 2) / (x1 - x0 || 1), (v.height - pad * 2) / (y1 - y0 || 1))));
+      api().setViewport({ zoom, x: cx - ((x0 + x1) / 2) * zoom, y: cy - ((y0 + y1) / 2) * zoom });
     };
   }, [api, zoomAt]);
 

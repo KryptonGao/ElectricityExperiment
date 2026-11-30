@@ -6,6 +6,7 @@ import { snap } from '../circuit/geometry';
 import { canvasApi, DND_MIME } from './canvas/Canvas';
 import { JunctionMark } from './canvas/TerminalView';
 import { getRenderer } from './renderers';
+import { GLASS_PANEL, LIBRARY_WIDTH, panelMotion } from './layout';
 
 const CATEGORY_LABEL: Record<ComponentCategory, string> = {
   wiring: '接线',
@@ -55,6 +56,7 @@ function Preview({ def }: { def: ComponentDefinition<any> }) {
 export function Library() {
   const defs = listDefinitions();
   const add = useEditor((s) => s.addComponent);
+  const open = useEditor((s) => s.panels.library);
   const groups = (Object.keys(CATEGORY_LABEL) as ComponentCategory[]).map((cat) => ({
     cat,
     items: defs.filter((d) => d.category === cat),
@@ -68,8 +70,15 @@ export function Library() {
   };
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white/90 backdrop-blur">
-      <div className="border-b border-slate-200 px-4 py-3">
+    <aside
+      className={`${GLASS_PANEL} left-3 overflow-hidden ${panelMotion('left', open)}`}
+      style={{ width: LIBRARY_WIDTH }}
+      inert={!open}
+      aria-hidden={!open}
+      data-testid="library"
+      data-open={open}
+    >
+      <div className="border-b border-slate-900/5 px-4 py-3">
         <h2 className="text-[13px] font-semibold tracking-wide text-slate-800">实验器材</h2>
         <p className="mt-0.5 text-[11px] text-slate-500">拖到实验台，或点击添加</p>
       </div>

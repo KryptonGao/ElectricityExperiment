@@ -16,6 +16,7 @@ import { Icon } from './Icon';
 import { BuzzerAudio } from './BuzzerAudio';
 import { EnergyMeterClock, snapshotEnergyReadings } from './EnergyMeters';
 import { WireToolbar } from './WireToolbar';
+import { canvasInsets, PANEL_EASE } from './layout';
 
 function useShortcuts(openArchive: () => void) {
   useEffect(() => {
@@ -188,6 +189,7 @@ function WiringHint() {
 export function App() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const buzzerMuted = useEditor((state) => state.buzzerMuted);
+  const panels = useEditor((state) => state.panels);
   useShortcuts(() => setArchiveOpen(true));
   useAutosave();
 
@@ -198,16 +200,21 @@ export function App() {
       <SvgDefs />
       <div className="flex h-screen flex-col bg-slate-100 text-slate-800">
         <Toolbar onOpenArchive={() => setArchiveOpen(true)} />
-        <div className="flex min-h-0 flex-1">
-          <Library />
-          <main className="relative min-w-0 flex-1 overflow-hidden">
-            <Canvas />
+        <main className="relative min-h-0 flex-1 overflow-hidden">
+          <Canvas />
+          {/* Overlays live in the strip between the floating side panels. */}
+          <div
+            className={`pointer-events-none absolute inset-y-0 z-30 transition-[left,right] ${PANEL_EASE}`}
+            style={canvasInsets(panels)}
+            data-testid="canvas-overlays"
+          >
             <WireToolbar />
             <CanvasOverlay />
             <WiringHint />
-          </main>
+          </div>
+          <Library />
           <PropertiesPanel />
-        </div>
+        </main>
       </div>
       {archiveOpen && <ArchiveDialog onClose={() => setArchiveOpen(false)} />}
       <Toasts />

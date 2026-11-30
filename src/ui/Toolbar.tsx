@@ -90,6 +90,9 @@ export function Toolbar({ onOpenArchive }: { onOpenArchive: () => void }) {
         </div>
       </div>
 
+      <ToolButton icon="panelLeft" label={s.panels.library ? '收起器材库' : '展开器材库'} onClick={() => s.togglePanel('library')} active={s.panels.library} testId="toggle-library" />
+      <Divider />
+
       <div className="mr-1 flex items-center">
         <input
           value={s.experiment.name}
@@ -191,6 +194,9 @@ export function Toolbar({ onOpenArchive }: { onOpenArchive: () => void }) {
       </button>
       <ToolButton icon="zoomIn" label="放大" onClick={() => canvasApi.zoomBy(1.2)} />
       <ToolButton icon="fit" label="适应窗口" onClick={() => canvasApi.fit()} testId="fit" />
+
+      <Divider />
+      <ToolButton icon="panelRight" label={s.panels.properties ? '收起属性面板' : '展开属性面板'} onClick={() => s.togglePanel('properties')} active={s.panels.properties} testId="toggle-properties" />
     </header>
   );
 }

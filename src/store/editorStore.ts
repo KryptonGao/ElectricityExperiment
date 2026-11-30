@@ -39,6 +39,30 @@ function storeSnapSettings(settings: SnapSettings) {
   }
 }
 
+export type SidePanel = 'library' | 'properties';
+export type PanelVisibility = Record<SidePanel, boolean>;
+const PANELS_STORAGE_KEY = 'electricity-lab:panels';
+
+function loadPanels(): PanelVisibility {
+  const panels: PanelVisibility = { library: true, properties: true };
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(PANELS_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<PanelVisibility>) : {};
+    for (const key of Object.keys(panels) as SidePanel[]) if (typeof parsed[key] === 'boolean') panels[key] = parsed[key];
+  } catch {
+    /* unreadable: show both panels */
+  }
+  return panels;
+}
+
+function storePanels(panels: PanelVisibility) {
+  try {
+    localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify(panels));
+  } catch {
+    /* storage unavailable: visibility stays for this session */
+  }
+}
+
 export interface Viewport {
   /** screen = world · zoom + offset */
   x: number;
@@ -78,6 +102,8 @@ export interface EditorState {
   showCurrent: boolean;
   showLabels: boolean;
   buzzerMuted: boolean;
+  /** Which floating side panels are shown over the canvas. */
+  panels: PanelVisibility;
   /** Show voltage / current tags next to components on the canvas. */
   showProbes: boolean;
   viewport: Viewport;
@@ -136,6 +162,7 @@ export interface EditorState {
   toggleLabels(): void;
   toggleProbes(): void;
   toggleBuzzerMuted(): void;
+  togglePanel(panel: SidePanel): void;
   setViewport(v: Viewport): void;
 }
 
@@ -188,6 +215,7 @@ export const useEditor = create<EditorState>((set, get) => {
     showLabels: true,
     showProbes: true,
     buzzerMuted: false,
+    panels: loadPanels(),
     viewport: { x: 0, y: 0, zoom: 1 },
     experiment: { id: null, name: '未命名实验', dirty: false },
 
@@ -391,6 +419,11 @@ export const useEditor = create<EditorState>((set, get) => {
     },
     toggleBuzzerMuted() {
       set({ buzzerMuted: !get().buzzerMuted });
+    },
+    togglePanel(panel) {
+      const panels = { ...get().panels, [panel]: !get().panels[panel] };
+      storePanels(panels);
+      set({ panels });
     },
     setViewport(viewport) {
       set({ viewport });
