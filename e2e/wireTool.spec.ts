@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dropAtWorld, worldToScreen } from './canvasCoordinates';
 
 async function emptyBench(page: Page) {
   await page.goto('/');
@@ -8,20 +9,8 @@ async function emptyBench(page: Page) {
   await expect(page.getByText('实验台是空的')).toBeVisible();
 }
 
-async function drop(page: Page, type: string, wx: number, wy: number) {
-  const canvas = page.getByTestId('canvas');
-  const box = (await canvas.boundingBox())!;
-  await page.getByTestId(`library-${type}`).dragTo(canvas, { targetPosition: { x: box.width / 2 + wx, y: box.height / 2 + wy } });
-}
-
 async function componentId(page: Page, label: string) {
   return (await page.getByTestId(`component-${label}`).getAttribute('data-component'))!;
-}
-
-/** Screen position of a world point (world origin = canvas centre at 100 % after "新建"). */
-async function screen(page: Page) {
-  const box = (await page.getByTestId('canvas').boundingBox())!;
-  return (wx: number, wy: number) => ({ x: box.x + box.width / 2 + wx, y: box.y + box.height / 2 + wy });
 }
 
 async function terminalCenter(page: Page, key: string) {
@@ -34,7 +23,7 @@ const dangling = (page: Page) => page.locator('[data-dangling]');
 
 test('draws a continuous route from empty space, keeps loose ends and undoes segment by segment', async ({ page }) => {
   await emptyBench(page);
-  const at = await screen(page);
+  const at = await worldToScreen(page);
   await page.keyboard.press('w');
   await expect(page.getByTestId('canvas')).toHaveAttribute('data-tool', 'wire');
 
@@ -73,13 +62,13 @@ test('draws a continuous route from empty space, keeps loose ends and undoes seg
 
 test('wires a circuit with the tool, branches off a wire body and continues from a loose end', async ({ page }) => {
   await emptyBench(page);
-  await drop(page, 'battery', -240, -120);
-  await drop(page, 'resistor', 200, -120);
-  await drop(page, 'resistor', 200, 100);
+  await dropAtWorld(page, 'battery', -240, -120);
+  await dropAtWorld(page, 'resistor', 200, -120);
+  await dropAtWorld(page, 'resistor', 200, 100);
   const E = await componentId(page, 'E1');
   const R1 = await componentId(page, 'R1');
   const R2 = await componentId(page, 'R2');
-  const at = await screen(page);
+  const at = await worldToScreen(page);
 
   await page.getByTestId('tool-wire').click();
   // battery + → R1 a, finishing on the terminal and ending with a right-click
@@ -139,7 +128,7 @@ test('wires a circuit with the tool, branches off a wire body and continues from
 test('crossings stay open until joined; a joined crossing can be disconnected again', async ({ page }) => {
   await emptyBench(page);
   await page.getByTestId('view-schematic').click();
-  const at = await screen(page);
+  const at = await worldToScreen(page);
   await page.keyboard.press('w');
   await page.mouse.click(at(-160, 0).x, at(-160, 0).y);
   await page.mouse.click(at(160, 0).x, at(160, 0).y);
@@ -171,9 +160,9 @@ test('crossings stay open until joined; a joined crossing can be disconnected ag
 
 test('drags a loose end onto a terminal, moves a selected wire and tidies its route', async ({ page }) => {
   await emptyBench(page);
-  await drop(page, 'resistor', 200, -100);
+  await dropAtWorld(page, 'resistor', 200, -100);
   const R = await componentId(page, 'R1');
-  const at = await screen(page);
+  const at = await worldToScreen(page);
   await page.keyboard.press('w');
   await page.mouse.click(at(-200, -100).x, at(-200, -100).y);
   await page.mouse.click(at(0, -100).x, at(0, -100).y);
@@ -217,9 +206,9 @@ test('drags a loose end onto a terminal, moves a selected wire and tidies its ro
 
 test('snap settings: master switch, toggles, threshold and zoom-independent range', async ({ page }) => {
   await emptyBench(page);
-  await drop(page, 'resistor', 0, 0);
+  await dropAtWorld(page, 'resistor', 0, 0);
   const R = await componentId(page, 'R1');
-  const at = await screen(page);
+  const at = await worldToScreen(page);
   await page.keyboard.press('w');
 
   // with snapping off a free point is not rounded to the grid…

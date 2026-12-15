@@ -824,7 +824,7 @@ export function Canvas() {
       <rect width="100%" height="100%" fill="url(#grid-minor)" />
       <rect width="100%" height="100%" fill="url(#grid-major)" />
 
-      <g transform={`translate(${viewport.x},${viewport.y}) scale(${z})`}>
+      <g data-testid="canvas-world" transform={`translate(${viewport.x},${viewport.y}) scale(${z})`}>
         {doc.components.map((c) => (
           <ComponentBody
             key={c.id}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dropAtWorld as drop, worldToScreen } from './canvasCoordinates';
 
 /** Starts from an empty bench (accepting the "discard changes?" prompt). */
 async function emptyBench(page: Page) {
@@ -7,13 +8,6 @@ async function emptyBench(page: Page) {
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: '新建' }).click();
   await expect(page.getByText('实验台是空的')).toBeVisible();
-}
-
-/** Drops a component from the library at a world position (world origin = canvas centre after "新建"). */
-async function drop(page: Page, type: string, wx: number, wy: number) {
-  const canvas = page.getByTestId('canvas');
-  const box = (await canvas.boundingBox())!;
-  await page.getByTestId(`library-${type}`).dragTo(canvas, { targetPosition: { x: box.width / 2 + wx, y: box.height / 2 + wy } });
 }
 
 async function componentId(page: Page, label: string) {
@@ -105,24 +99,28 @@ test('finishes a wire on an existing wire to make a conducting branch', async ({
   const source = await componentId(page, 'E1');
   const load = await componentId(page, 'R1');
   const branchLoad = await componentId(page, 'R2');
-  const canvas = (await page.getByTestId('canvas').boundingBox())!;
-  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  const at = await worldToScreen(page);
   const wires = page.locator('[data-wire]');
   const junction = page.getByTestId('component-J1');
 
   await connect(page, `${source}:pos`, `${load}:a`);
   await terminal(page, `${load}:b`).click();
-  await page.mouse.click(center.x + 260, center.y - 240);
-  await page.mouse.click(center.x - 340, center.y - 240);
+  const rightCorner = at(260, -240);
+  const leftCorner = at(-340, -240);
+  await page.mouse.click(rightCorner.x, rightCorner.y);
+  await page.mouse.click(leftCorner.x, leftCorner.y);
   await terminal(page, `${source}:neg`).click();
   await expect(wires).toHaveCount(2);
 
-  await page.mouse.dblclick(center.x, center.y - 140);
+  const trunk = at(0, -140);
+  await page.mouse.dblclick(trunk.x, trunk.y);
   await expect(page.locator('[data-bend]')).toHaveCount(1);
   await expect(junction).toHaveCount(0);
 
   await terminal(page, `${branchLoad}:a`).click();
-  await page.mouse.move(center.x + 3, center.y - 130);
+  const nearTrunk = at(3, -130);
+  await page.mouse.move(nearTrunk.x, nearTrunk.y);
+  await expect(page.getByTestId('junction-preview')).toHaveAttribute('cx', '0');
   await expect(page.getByTestId('junction-preview')).toHaveAttribute('cy', '-140');
   await expect(junction).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -130,7 +128,7 @@ test('finishes a wire on an existing wire to make a conducting branch', async ({
   await expect(wires).toHaveCount(2);
 
   await terminal(page, `${branchLoad}:a`).click();
-  await page.mouse.click(center.x + 3, center.y - 130);
+  await page.mouse.click(nearTrunk.x, nearTrunk.y);
   // the branch point snaps onto the wire and, along it, onto the grid
   await expect(junction).toHaveAttribute('transform', /translate\(0,-140\)/);
   await expect(wires).toHaveCount(4);
@@ -145,10 +143,12 @@ test('finishes a wire on an existing wire to make a conducting branch', async ({
   await page.getByTestId('view-schematic').click();
   await expect(page.getByTestId('probe-R1-I')).toHaveText('0.300 A');
   await expect(page.getByTestId('probe-R2-I')).toHaveText('0.300 A');
-  await page.mouse.click(center.x + 3, center.y - 156);
+  const junctionBody = at(3, -156);
+  await page.mouse.click(junctionBody.x, junctionBody.y);
   await expect(page.getByTestId('reading-connections')).toHaveText('3 根');
 
-  await page.mouse.click(center.x + 72, center.y - 20);
+  const branchWire = at(72, -20);
+  await page.mouse.click(branchWire.x, branchWire.y);
   await page.keyboard.press('Delete');
   await expect(junction).toHaveCount(0);
   await expect(wires).toHaveCount(3);
@@ -178,8 +178,9 @@ test('places a junction from the library or inserts it by dropping onto a wire',
   const standalone = await componentId(page, 'J2');
   await expect(page.getByTestId('reading-connections')).toHaveText('0 根');
   const end = (await terminal(page, `${standalone}:node`).boundingBox())!;
-  const canvas = (await page.getByTestId('canvas').boundingBox())!;
-  await page.mouse.move(canvas.x + canvas.width / 2 - 80, canvas.y + canvas.height / 2 - 120);
+  const at = await worldToScreen(page);
+  const wireStart = at(-80, -120);
+  await page.mouse.move(wireStart.x, wireStart.y);
   await page.mouse.down();
   await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
   await expect(wires).toHaveCount(2);
@@ -203,21 +204,23 @@ test('reattaches a selected wire endpoint and merges the old trunk in one undo s
   const wireEnd = page.locator('[data-wire-end="to"]');
   await expect(wireEnd).toHaveAttribute('data-terminal', `${lowerRight}:a`);
   const end = (await terminal(page, `${lowerRight}:a`).boundingBox())!;
-  const canvas = (await page.getByTestId('canvas').boundingBox())!;
-  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  const at = await worldToScreen(page);
   const junction = page.getByTestId('component-J1');
   const wires = page.locator('[data-wire]');
 
   await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
   await page.mouse.down();
-  await page.mouse.move(center.x, center.y - 30, { steps: 8 });
+  const offWire = at(0, -30);
+  await page.mouse.move(offWire.x, offWire.y, { steps: 8 });
   await page.mouse.up();
   await expect(wires).toHaveCount(2);
   await expect(wireEnd).toHaveAttribute('data-terminal', `${lowerRight}:a`);
 
   await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
   await page.mouse.down();
-  await page.mouse.move(center.x + 25, center.y - 130, { steps: 8 });
+  const nearTrunk = at(25, -130);
+  await page.mouse.move(nearTrunk.x, nearTrunk.y, { steps: 8 });
+  await expect(page.getByTestId('junction-preview')).toHaveAttribute('cx', '20');
   await expect(page.getByTestId('junction-preview')).toHaveAttribute('cy', '-140');
   await expect(junction).toHaveCount(0);
   await page.mouse.up();
@@ -253,14 +256,14 @@ test('leaves a crossing open unless joined, then accepts additional branches on 
   await connect(page, `${top}:b`, `${bottom}:a`);
   const wires = page.locator('[data-wire]');
   const junction = page.getByTestId('component-J1');
-  const canvas = (await page.getByTestId('canvas').boundingBox())!;
-  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  const at = await worldToScreen(page);
+  const crossing = at(0, 0);
 
-  await page.mouse.click(center.x, center.y);
+  await page.mouse.click(crossing.x, crossing.y);
   await expect(junction).toHaveCount(0);
   await expect(wires).toHaveCount(2);
   await page.keyboard.down('Shift');
-  await page.mouse.click(center.x, center.y);
+  await page.mouse.click(crossing.x, crossing.y);
   await page.keyboard.up('Shift');
   await expect(junction).toBeVisible();
   await expect(wires).toHaveCount(4);
@@ -269,7 +272,8 @@ test('leaves a crossing open unless joined, then accepts additional branches on 
   const node = await componentId(page, 'J1');
   await connect(page, `${extra}:b`, `${node}:node`);
   await expect(wires).toHaveCount(5);
-  await page.mouse.click(center.x + 15, center.y + 15);
+  const junctionBody = at(15, 15);
+  await page.mouse.click(junctionBody.x, junctionBody.y);
   await expect(page.getByTestId('reading-connections')).toHaveText('5 根');
 });
 
