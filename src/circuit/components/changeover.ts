@@ -31,7 +31,7 @@ export function throwPosition(comp: ComponentInstance): ThrowPosition {
   return comp.params.position === 2 ? 2 : 1;
 }
 
-type SwitchSpec = Pick<ComponentDefinition<ChangeoverState>, 'type' | 'name' | 'description' | 'size'>;
+type SwitchSpec = Pick<ComponentDefinition<ChangeoverState>, 'type' | 'name' | 'description' | 'size' | 'aliases'>;
 
 function changeoverSwitch(spec: SwitchSpec, poles: readonly ChangeoverPole[]) {
   const single = poles.length === 1;
@@ -81,6 +81,7 @@ function changeoverSwitch(spec: SwitchSpec, poles: readonly ChangeoverPole[]) {
 export const spdt = changeoverSwitch({
   type: 'spdt',
   name: '单刀双掷开关',
+  aliases: ['单刀双投开关', '单极转换开关'],
   description: '公共端 C 在 1、2 两个触点间切换，每次只接通一路。',
   size: { w: 160, h: 80 },
 }, spdtPoles);
@@ -88,6 +89,7 @@ export const spdt = changeoverSwitch({
 export const dpdt = changeoverSwitch({
   type: 'dpdt',
   name: '双刀双掷开关',
+  aliases: ['双刀双投开关', '换向开关'],
   description: 'A、B 两刀同步切换到 1 档或 2 档，两刀的电路互相绝缘。',
   size: { w: 160, h: 160 },
 }, dpdtPoles);
@@ -120,6 +122,7 @@ export const resistanceBox = defineComponent<ResistanceBoxState>({
   type: 'resistanceBox',
   name: '电阻箱',
   symbolName: '电阻箱',
+  aliases: ['变阻箱'],
   category: 'control',
   description: '按千、百、十、个位分别选择 0–9，阻值为四档之和；全为 0 时相当于导线。',
   size: { w: 240, h: 120 },

@@ -24,7 +24,7 @@ export interface OhmmeterState {
 const statusDisplay = { open: 'OL', overrange: 'OL', live: '带电', unavailable: '无读数' } as const;
 
 export const ohmmeter = defineComponent<OhmmeterState>({
-  type: 'ohmmeter', name: '欧姆表', symbolName: '欧姆表', category: 'meter', labelPrefix: 'OHM',
+  type: 'ohmmeter', name: '欧姆表', symbolName: '欧姆表', aliases: ['电阻表'], category: 'meter', labelPrefix: 'OHM',
   description: '内置 1.5 V 测量电源。断开外部电源，将两支表笔接在待测电阻两端。默认量程 0–200 Ω；开路或超量程显示 OL。',
   size: { w: 160, h: 120 },
   terminals: [

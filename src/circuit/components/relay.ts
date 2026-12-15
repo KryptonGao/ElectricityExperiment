@@ -11,6 +11,7 @@ export const relay = defineComponent<RelayState>({
   type: 'relay',
   name: '继电器',
   symbolName: '继电器',
+  aliases: ['电磁继电器'],
   category: 'control',
   description: `额定 5 V、${COIL_OHMS} Ω 线圈，与触点电气隔离。线圈电压绝对值达到 ${PICKUP_VOLTS} V 时，COM 从 NC 切换到 NO；低于该值时复位。`,
   labelPrefix: 'K',

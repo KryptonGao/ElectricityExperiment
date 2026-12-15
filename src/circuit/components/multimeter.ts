@@ -30,6 +30,7 @@ export const multimeter = defineComponent<MultimeterState>({
   type: 'multimeter',
   name: '多用电表',
   symbolName: '多用电表',
+  aliases: ['万用表', '多用表', '数字万用表', '万用电表', 'DMM'],
   category: 'meter',
   description: `直流电压档并联（${VOLTMETER_OHMS / 1e6} MΩ），直流电流档串联（${AMMETER_OHMS} Ω）。断电后测量电阻和通断（≤ ${CONTINUITY_OHMS} Ω 为导通）；非线性元件按零偏置小信号电阻计算。`,
   labelPrefix: 'DMM',

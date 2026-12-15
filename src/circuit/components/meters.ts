@@ -31,6 +31,7 @@ interface RangeSpec {
 function makeMeter(cfg: {
   type: 'ammeter' | 'voltmeter';
   name: string;
+  aliases: string[];
   unit: 'A' | 'V';
   ranges: RangeSpec[];
   description: string;
@@ -42,6 +43,7 @@ function makeMeter(cfg: {
     type: cfg.type,
     name: cfg.name,
     symbolName: cfg.name,
+    aliases: cfg.aliases,
     category: 'meter',
     description: cfg.description,
     size: { w: 120, h: 160 },
@@ -134,6 +136,7 @@ function makeMeter(cfg: {
 export const ammeter = makeMeter({
   type: 'ammeter',
   name: '电流表',
+  aliases: ['安培表', '电流计'],
   unit: 'A',
   labelPrefix: 'A',
   description: '双量程电流表（0–0.6 A / 0–3 A）。应串联在电路中，电流从“+”接线柱流入。',
@@ -146,6 +149,7 @@ export const ammeter = makeMeter({
 export const voltmeter = makeMeter({
   type: 'voltmeter',
   name: '电压表',
+  aliases: ['伏特表', '电压计'],
   unit: 'V',
   labelPrefix: 'V',
   description: '双量程电压表（0–3 V / 0–15 V）。应并联在被测电路两端，内阻极大。',

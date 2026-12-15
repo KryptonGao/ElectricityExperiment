@@ -41,6 +41,7 @@ export const lamp = defineComponent<LampState>({
   type: 'lamp',
   name: '小灯泡',
   symbolName: '灯泡',
+  aliases: ['白炽灯', '灯丝灯泡'],
   category: 'load',
   description: '小灯泡及灯座。亮度由实际功率决定，实际功率远超额定功率时灯丝会烧断。',
   size: { w: 80, h: 120 },

@@ -7,6 +7,7 @@ export const junction = defineComponent({
   type: JUNCTION_TYPE,
   name: '接线节点',
   symbolName: '接线节点',
+  aliases: ['节点', '接线点'],
   category: 'wiring',
   description: '多根导线共用同一个电气连接点，用于分出或汇合支路。',
   size: { w: 40, h: 40 },

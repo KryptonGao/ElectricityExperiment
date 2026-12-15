@@ -23,9 +23,10 @@ const terminals: TerminalDef[] = [
 function makePowerMeter(type: 'energyMeter' | 'wattmeter') {
   const energy = type === 'energyMeter';
   const name = energy ? '电能表' : '功率表';
+  const aliases = energy ? ['电度表', '千瓦时表'] : ['瓦特表'];
   const wiring = 'I+、I− 串联在负载支路，V+、V− 并联在负载两端。';
   return defineComponent<PowerMeterState>({
-    type, name, symbolName: name, category: 'meter',
+    type, name, symbolName: name, aliases, category: 'meter',
     description: wiring + (energy ? '累计正向耗电量，断电保留表底。' : '显示实际功率 P = UI；负值表示功率方向相反。'),
     size: { w: 160, h: 120 }, terminals,
     labelPrefix: energy ? 'Wh' : 'W',

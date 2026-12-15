@@ -136,6 +136,7 @@ export interface ComponentDefinition<S = unknown> {
   name: string;
   /** Standard circuit-diagram name, shown in schematic view. */
   symbolName: string;
+  aliases?: readonly string[];
   category: ComponentCategory;
   description: string;
   /** Footprint size (multiples of 40 so rotation keeps terminals on the grid). */

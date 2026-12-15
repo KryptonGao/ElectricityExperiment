@@ -21,6 +21,7 @@ export const oscilloscope = defineComponent<ScopeState>({
   type: 'oscilloscope',
   name: '示波器',
   symbolName: '示波器',
+  aliases: ['示波仪'],
   category: 'meter',
   description: '将 CH1 和 COM 并联在被测元件两端。屏幕记录 CH1 相对 COM 的电压；稳定的直流电压显示为水平线。',
   size: { w: 200, h: 120 },
