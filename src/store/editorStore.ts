@@ -39,12 +39,12 @@ function storeSnapSettings(settings: SnapSettings) {
   }
 }
 
-export type SidePanel = 'library' | 'properties';
+export type SidePanel = 'library' | 'properties' | 'assistant';
 export type PanelVisibility = Record<SidePanel, boolean>;
 const PANELS_STORAGE_KEY = 'electricity-lab:panels';
 
 function loadPanels(): PanelVisibility {
-  const panels: PanelVisibility = { library: true, properties: true };
+  const panels: PanelVisibility = { library: true, properties: true, assistant: false };
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(PANELS_STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<PanelVisibility>) : {};
@@ -143,6 +143,9 @@ export interface EditorState {
   orthogonalizeWire(id: string): void;
   simplifyWire(id: string): void;
   splitWire(id: string): void;
+
+  /** Replaces the whole doc as one undoable step (used by the AI assistant). */
+  applyDoc(doc: CircuitDoc): void;
 
   // session
   loadDoc(doc: CircuitDoc, experiment: { id: string | null; name: string }): void;
@@ -362,6 +365,12 @@ export const useEditor = create<EditorState>((set, get) => {
     splitWire(id) {
       const at = wireOps.splitWireMiddle(get().doc, id);
       if (at) get().insertJunction(id, at);
+    },
+
+    applyDoc(doc) {
+      if (get().txnBase !== null) get().commitTransaction();
+      apply(() => doc);
+      if (!validSelection(get())) set({ selection: null });
     },
 
     loadDoc(doc, experiment) {

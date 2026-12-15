@@ -8,13 +8,19 @@ import type { PanelVisibility } from '../store/editorStore';
 export const SIDEBAR_GAP = 12;
 export const LIBRARY_WIDTH = 240;
 export const PROPERTIES_WIDTH = 288;
+export const ASSISTANT_WIDTH = 400;
 
 /** Canvas edges covered by the panels that are currently shown. */
 export function canvasInsets(panels: PanelVisibility) {
   return {
     left: panels.library ? LIBRARY_WIDTH + SIDEBAR_GAP : 0,
-    right: panels.properties ? PROPERTIES_WIDTH + SIDEBAR_GAP : 0,
+    right: (panels.properties ? PROPERTIES_WIDTH + SIDEBAR_GAP : 0) + (panels.assistant ? ASSISTANT_WIDTH + SIDEBAR_GAP : 0),
   };
+}
+
+/** The properties panel sits to the left of the assistant panel when both are shown. */
+export function propertiesRight(panels: PanelVisibility): number {
+  return SIDEBAR_GAP + (panels.assistant ? ASSISTANT_WIDTH + SIDEBAR_GAP : 0);
 }
 
 /** Shared easing for the panel slide and the overlay strip that follows it. */

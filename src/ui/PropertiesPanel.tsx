@@ -14,7 +14,7 @@ import { Icon } from './Icon';
 import { canvasApi } from './canvas/Canvas';
 import { WIRE_COLORS } from './canvas/WireView';
 import { isDanglingEnd, wiresAt } from '../store/wireOps';
-import { GLASS_PANEL, PROPERTIES_WIDTH, panelMotion } from './layout';
+import { GLASS_PANEL, PROPERTIES_WIDTH, panelMotion, propertiesRight } from './layout';
 
 const SEVERITY_STYLE: Record<Fault['severity'], string> = {
   danger: 'border-red-200 bg-red-50 text-red-800',
@@ -479,7 +479,8 @@ function ProbeTable() {
 }
 
 export function PropertiesPanel() {
-  const open = useEditor((s) => s.panels.properties);
+  const panels = useEditor((s) => s.panels);
+  const open = panels.properties;
   const selection = useEditor((s) => s.selection);
   const doc = useEditor((s) => s.doc);
   const instructions = TEMPLATES.find((template) => template.id === doc.templateId)?.instructions;
@@ -487,8 +488,8 @@ export function PropertiesPanel() {
   const wire = selection?.kind === 'wire' ? doc.wires.find((w) => w.id === selection.id) : undefined;
   return (
     <aside
-      className={`${GLASS_PANEL} right-3 overflow-y-auto ${panelMotion('right', open)}`}
-      style={{ width: PROPERTIES_WIDTH }}
+      className={`${GLASS_PANEL} overflow-y-auto ${panelMotion('right', open)}`}
+      style={{ width: PROPERTIES_WIDTH, right: propertiesRight(panels), transitionProperty: 'translate, opacity, right' }}
       inert={!open}
       aria-hidden={!open}
       data-testid="properties"

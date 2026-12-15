@@ -17,6 +17,7 @@ import { BuzzerAudio } from './BuzzerAudio';
 import { EnergyMeterClock, snapshotEnergyReadings } from './EnergyMeters';
 import { WireToolbar } from './WireToolbar';
 import { canvasInsets, PANEL_EASE } from './layout';
+import { AssistantPanel } from './ai/AssistantPanel';
 
 function useShortcuts(openArchive: () => void) {
   useEffect(() => {
@@ -214,6 +215,7 @@ export function App() {
           </div>
           <Library />
           <PropertiesPanel />
+          <AssistantPanel />
         </main>
       </div>
       {archiveOpen && <ArchiveDialog onClose={() => setArchiveOpen(false)} />}

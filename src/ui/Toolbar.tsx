@@ -4,6 +4,7 @@ import { canvasApi } from './canvas/Canvas';
 import { exportCurrent, importFile, loadTemplate, newExperiment, saveCurrent } from './fileActions';
 import { Icon } from './Icon';
 import { TEMPLATES } from './templates';
+import { AiIcon } from './ai/AiIcon';
 
 function ToolButton({
   icon,
@@ -196,6 +197,19 @@ export function Toolbar({ onOpenArchive }: { onOpenArchive: () => void }) {
       <ToolButton icon="fit" label="适应窗口" onClick={() => canvasApi.fit()} testId="fit" />
 
       <Divider />
+      <button
+        type="button"
+        onClick={() => s.togglePanel('assistant')}
+        aria-pressed={s.panels.assistant}
+        title={s.panels.assistant ? '收起 AI 电路助手' : '打开 AI 电路助手'}
+        data-testid="toggle-assistant"
+        className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[12.5px] font-medium transition ${
+          s.panels.assistant ? 'bg-[#edf3fe] text-[#3964fe] ring-1 ring-[#b7c8fe]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+        }`}
+      >
+        <AiIcon name="sparkles" size={16} />
+        <span className="hidden min-[1600px]:inline">AI 助手</span>
+      </button>
       <ToolButton icon="panelRight" label={s.panels.properties ? '收起属性面板' : '展开属性面板'} onClick={() => s.togglePanel('properties')} active={s.panels.properties} testId="toggle-properties" />
     </header>
   );
